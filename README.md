@@ -1,1 +1,1 @@
-# GAG - Generative Art Gallery
+## GAG - Generative Art Gallery
