@@ -4,8 +4,8 @@ const MAX_H = 220;
 const PAPER = 250;
 const INK = [30, 30, 30];
 
-// Yield every N rows to reduce generator and timing overhead.
-const YIELD_EVERY_ROWS = 6;
+// Yield every N rows to balance responsiveness and generator overhead.
+const YIELD_EVERY_ROWS = 4;
 
 // ---------- helpers ----------
 
@@ -89,7 +89,6 @@ function sech(v, weight) {
     };
 }
 
-// Vector arithmetic helpers for combining variations.
 function addV(a, b) {
     return { x: a.x + b.x, y: a.y + b.y };
 }
@@ -112,8 +111,8 @@ function divV(a, b) {
 function applyModulo(v, x1, y1, x2, y2) {
     const spanX = x2 - x1;
     const spanY = y2 - y1;
-    let mx = ((v.x - x1) % spanX);
-    let my = ((v.y - y1) % spanY);
+    let mx = (v.x - x1) % spanX;
+    let my = (v.y - y1) % spanY;
     if (mx < 0) mx += spanX;
     if (my < 0) my += spanY;
     return { x: mx + x1, y: my + y1 };
@@ -144,24 +143,28 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
         case 'julia':
             return {
                 name: 'julia',
+                cost: 1.2,
                 fn: (v) => julia(v, amount, phase),
             };
 
         case 'sinusoidal':
             return {
                 name: 'sinusoidal',
+                cost: 1.0,
                 fn: (v) => sinusoidal(v, amount),
             };
 
         case 'hyperbolic':
             return {
                 name: 'hyperbolic',
+                cost: 1.2,
                 fn: (v) => hyperbolic(v, amount),
             };
 
         case 'pdj':
             return {
                 name: 'pdj',
+                cost: 1.1,
                 fn: (v) => pdj(v, amount, pdjParams),
             };
 
@@ -169,6 +172,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
         default:
             return {
                 name: 'sech',
+                cost: 1.5,
                 fn: (v) => sech(v, amount),
             };
     }
@@ -188,7 +192,6 @@ function applyBinaryOp(op, a, b) {
     }
 }
 
-// Recursively builds a random variation expression of depth 0..2.
 function buildVariationNode(depth) {
     if (depth <= 0) {
         return createAtomicVariation();
@@ -206,6 +209,7 @@ function buildVariationNode(depth) {
         const op = pick(['+', '-', '*', '/']);
         return {
             name: `(${left.name} ${op} ${right.name})`,
+            cost: left.cost + right.cost,
             fn: (v) => clampVec(applyBinaryOp(op, left.fn(v), right.fn(v))),
         };
     }
@@ -215,15 +219,16 @@ function buildVariationNode(depth) {
         const inner = buildVariationNode(depth - 1);
         return {
             name: `${outer.name}(${inner.name})`,
+            cost: outer.cost + inner.cost,
             fn: (v) => clampVec(outer.fn(clampVec(inner.fn(v)))),
         };
     }
 
-    // mode === 'power': repeat a variation k times
     const base = createAtomicVariation(null, 0.8);
     const k = randInt(2, 5);
     return {
         name: `${base.name}^${k}`,
+        cost: base.cost * k,
         fn: (v) => {
             let cur = v;
             for (let i = 0; i < k; i++) {
@@ -253,24 +258,40 @@ function buildPattern() {
 
     return {
         evalStep,
+        cost: Math.max(1, expr.cost),
         label: `${expr.name}${modDesc}`,
     };
 }
 
-function makeFoldParams(pw, ph) {
+// Compute step multiplier so heavier expressions and busy queues
+// still finish quickly with a coarser, bolder plot.
+function computeLoadScale(patternCost, n, queueLen) {
+    const workFactor = (patternCost * n) / 10;
+    const queueFactor = Math.max(0, queueLen - 3) * 0.22;
+    const rawScale = 1 + Math.max(0, workFactor - 1) * 0.65 + queueFactor;
+    return Math.min(3.5, Math.max(1.0, rawScale));
+}
+
+function makeFoldParams(pw, ph, queueLen = 0) {
     const extent = rand(2.2, 3.6);
     const x1 = -extent;
     const y1 = -extent;
     const x2 = extent;
     const y2 = extent;
 
-    // Choose n (iterations per point) and scale step to keep runtime balanced.
     const n = pick([1, 2, 3, 4, 8, 16]);
+    const pattern = buildPattern();
+    const loadScale = computeLoadScale(pattern.cost, n, queueLen);
+
     const baseGrid = rand(180, 260);
-    const step = (Math.sqrt(n) * (x2 - x1)) / baseGrid;
+    const baseStep = (Math.sqrt(n) * (x2 - x1)) / baseGrid;
+    const step = baseStep * loadScale;
     const jitterStd = 0.003 * (extent / 3.0);
 
-    const pattern = buildPattern();
+    const baseAlpha = rand(40, 75);
+    const baseWeight = rand(0.95, 1.35);
+    const alpha = Math.min(140, baseAlpha * Math.sqrt(loadScale));
+    const weight = Math.min(2.2, baseWeight * Math.pow(loadScale, 0.35));
 
     return {
         w: pw,
@@ -283,10 +304,10 @@ function makeFoldParams(pw, ph) {
         step,
         n,
         jitterStd,
-        alpha: rand(35, 75),
-        weight: rand(0.9, 1.35),
+        alpha,
+        weight,
         evalStep: pattern.evalStep,
-        source: `n=${n} | ${pattern.label}`,
+        source: `n=${n} (x${loadScale.toFixed(1)}) | ${pattern.label}`,
     };
 }
 
@@ -299,8 +320,10 @@ function* drawFolds(pg, p) {
     } = p;
 
     const pad = Math.min(w, h) * 0.04;
-    const mapX = (val) => pad + ((val - x1) / (x2 - x1)) * (w - pad * 2);
-    const mapY = (val) => pad + ((val - y1) / (y2 - y1)) * (h - pad * 2);
+    const spanX = x2 - x1;
+    const spanY = y2 - y1;
+    const drawW = w - pad * 2;
+    const drawH = h - pad * 2;
 
     pg.stroke(ink[0], ink[1], ink[2], alpha);
     pg.strokeWeight(weight);
@@ -318,8 +341,10 @@ function* drawFolds(pg, p) {
                     break;
                 }
 
-                const xx = mapX(v.x + jitterStd * gaussian());
-                const yy = mapY(v.y + jitterStd * gaussian());
+                const jx = jitterStd > 0 ? jitterStd * gaussian() : 0;
+                const jy = jitterStd > 0 ? jitterStd * gaussian() : 0;
+                const xx = pad + ((v.x + jx - x1) / spanX) * drawW;
+                const yy = pad + ((v.y + jy - y1) / spanY) * drawH;
 
                 if (Number.isFinite(xx) && Number.isFinite(yy)) {
                     pg.point(xx, yy);
@@ -356,7 +381,7 @@ export class Artwork {
         const pw = Math.round(w * PX_PER_UNIT);
         const ph = Math.round(h * PX_PER_UNIT);
 
-        this.params = makeFoldParams(pw, ph);
+        this.params = makeFoldParams(pw, ph, queue.length);
         this.source = this.params.source;
 
         this.pg = createGraphics(pw, ph);
@@ -380,18 +405,20 @@ export class Artwork {
     }
 }
 
-export function updateArt(budgetMs = 6) {
+export function updateArt(budgetMs = 8) {
     const start = performance.now();
 
-    while (
-        queue.length > 0 &&
-        performance.now() - start < budgetMs
-    ) {
+    while (queue.length > 0) {
         const art = queue[0];
+        const res = art.generator.next();
 
-        if (art.generator.next().done) {
+        if (res.done) {
             art.finish();
             queue.shift();
+        }
+
+        if (performance.now() - start >= budgetMs) {
+            break;
         }
     }
 }
