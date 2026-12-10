@@ -11,6 +11,9 @@ const ACCENTS = [
     [170, 40, 120],
 ];
 
+// Yield every N rows to reduce generator and timing overhead.
+const YIELD_EVERY_ROWS = 8;
+
 // ---------- helpers ----------
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -141,9 +144,9 @@ function compile(fxCode, fyCode) {
 
 // ---------- quality check ----------
 
-const PROBE_N = 40;
-const OCC_N = 24;
-const MIN_OCCUPANCY = 0.12;
+const PROBE_N = 32;
+const OCC_N = 20;
+const MIN_OCCUPANCY = 0.20;
 
 // Input and output range.
 const RANGE = 1;
@@ -202,8 +205,8 @@ function probe(fn) {
 // ---------- point cloud ----------
 
 function cloudParams(w, h) {
-    for (let attempt = 0; attempt < 200; attempt++) {
-        const depth = randInt(2, 4);
+    for (let attempt = 0; attempt < 150; attempt++) {
+        const depth = randInt(2, 3);
 
         const fxCode = randomExpr(depth, false);
         const fyCode = randomExpr(depth, false);
@@ -218,10 +221,10 @@ function cloudParams(w, h) {
             fn,
             range: RANGE,
             bounds,
-            rows: randInt(250, 400),
-            jitter: rand(0.0005, 0.004),
-            alpha: rand(30, 60),
-            weight: rand(0.8, 1.1),
+            rows: randInt(160, 240),
+            jitter: rand(0.0005, 0.003),
+            alpha: rand(70, 105),
+            weight: rand(1.2, 1.6),
         };
     }
 
@@ -239,15 +242,15 @@ function cloudParams(w, h) {
             minY: -RANGE,
             maxY: RANGE,
         },
-        rows: 300,
+        rows: 200,
         jitter: 0.002,
-        alpha: 45,
-        weight: 0.9,
+        alpha: 85,
+        weight: 1.3,
     };
 }
 
-// A generator function: it yields after each row
-// so that the work can be spread over many frames.
+// A generator function: it yields after every few rows
+// so that the work can be spread over multiple frames.
 function* drawCloud(pg, p) {
     const {
         w, h, ink, fn, range, bounds,
@@ -293,7 +296,9 @@ function* drawCloud(pg, p) {
             );
         }
 
-        yield;
+        if ((j + 1) % YIELD_EVERY_ROWS === 0) {
+            yield;
+        }
     }
 }
 
