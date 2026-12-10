@@ -4,11 +4,8 @@ const MAX_H = 220;
 const PAPER = 250;
 const INK = [30, 30, 30];
 
-// Probability of using a classic pattern ("cheat") with random variation.
-const CHEAT_CHANCE = 0.25;
-
 // Yield every N rows to reduce generator and timing overhead.
-const YIELD_EVERY_ROWS = 8;
+const YIELD_EVERY_ROWS = 6;
 
 // ---------- helpers ----------
 
@@ -16,328 +13,310 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-// Box-Muller transform: normally distributed random number.
 function gaussian() {
     const u = 1 - Math.random();
     const v = Math.random();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
-// Number to source text. Negative numbers get parentheses.
-function num(v) {
-    return v < 0 ? `(${v.toFixed(2)})` : v.toFixed(2);
+function cosh(x) {
+    return 0.5 * (Math.exp(x) + Math.exp(-x));
 }
 
-// ---------- random expression ----------
+function sinh(x) {
+    return 0.5 * (Math.exp(x) - Math.exp(-x));
+}
 
-// All expressions are designed to produce values in [-1, 1].
-const OPS = [
-    'sin',
-    'cos',
-    'atan2',
-    'pow',
-    'add',
-    'sub',
-    'mul',
-    'abs',
-    'min',
-    'max',
-    'tanh',
-    'sin-product',
+function clampVec(v, limit = 8) {
+    if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
+        return { x: 0, y: 0 };
+    }
+    const mag = Math.hypot(v.x, v.y);
+    if (mag > limit) {
+        const s = limit / mag;
+        return { x: v.x * s, y: v.y * s };
+    }
+    return v;
+}
+
+// ---------- core variations ----------
+
+function sinusoidal(v, amount) {
+    return {
+        x: amount * Math.sin(v.x),
+        y: amount * Math.sin(v.y),
+    };
+}
+
+function hyperbolic(v, amount) {
+    const r = Math.hypot(v.x, v.y) + 1.0e-10;
+    const theta = Math.atan2(v.x, v.y);
+    return {
+        x: (amount * Math.sin(theta)) / r,
+        y: amount * Math.cos(theta) * r,
+    };
+}
+
+function pdj(v, amount, params) {
+    const { a, b, c, d } = params;
+    return {
+        x: amount * (Math.sin(a * v.y) - Math.cos(b * v.x)),
+        y: amount * (Math.sin(c * v.x) - Math.cos(d * v.y)),
+    };
+}
+
+function julia(v, amount, phase = 0) {
+    const r = amount * Math.sqrt(Math.hypot(v.x, v.y));
+    const branch = Math.floor(Math.random() * 2) * Math.PI;
+    const theta = 0.5 * Math.atan2(v.x, v.y) + phase + branch;
+    return {
+        x: r * Math.cos(theta),
+        y: r * Math.sin(theta),
+    };
+}
+
+function sech(v, weight) {
+    const sx = Math.min(20, Math.max(-20, v.x));
+    const sy = Math.min(20, Math.max(-20, v.y));
+    let d = Math.cos(2.0 * sy) + cosh(2.0 * sx);
+    if (!Number.isFinite(d) || Math.abs(d) < 1.0e-6) {
+        d = 1.0e-6;
+    }
+    const factor = (weight * 2.0) / d;
+    return {
+        x: factor * Math.cos(sy) * cosh(sx),
+        y: -factor * Math.sin(sy) * sinh(sx),
+    };
+}
+
+// Vector arithmetic helpers for combining variations.
+function addV(a, b) {
+    return { x: a.x + b.x, y: a.y + b.y };
+}
+
+function subV(a, b) {
+    return { x: a.x - b.x, y: a.y - b.y };
+}
+
+function mulV(a, b) {
+    return { x: a.x * b.x, y: a.y * b.y };
+}
+
+function divV(a, b) {
+    const eps = 1.0e-4;
+    const dx = Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x;
+    const dy = Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y;
+    return { x: a.x / dx, y: a.y / dy };
+}
+
+function applyModulo(v, x1, y1, x2, y2) {
+    const spanX = x2 - x1;
+    const spanY = y2 - y1;
+    let mx = ((v.x - x1) % spanX);
+    let my = ((v.y - y1) % spanY);
+    if (mx < 0) mx += spanX;
+    if (my < 0) my += spanY;
+    return { x: mx + x1, y: my + y1 };
+}
+
+// ---------- random pattern & step builder ----------
+
+const PATTERNS = [
+    'julia',
+    'sinusoidal',
+    'hyperbolic',
+    'pdj',
+    'sech',
+    'hyperbolic+pdj',
+    'julia-hyperbolic',
+    'sech*pdj',
+    'hyperbolic/sech',
+    'julia(hyperbolic)',
+    'hyperbolic^k',
+    'julia-sech-pdj',
+    'sinusoidal(julia(sech))',
 ];
 
-// Saturation function:
-// Maps any real number into (-1, 1).
-function randomLeaf() {
-    switch (pick(['x', 'y', 'r', 'const'])) {
-        case 'x':
-            return 'x';
-
-        case 'y':
-            return 'y';
-
-        case 'r':
-            return 'hypot(x, y) / 1.41421356';
-
-        default:
-            return num(rand(-1, 1));
-    }
-}
-
-// Returns source text of a random expression of x and y.
-// "depth" is the maximum nesting level.
-// When "canStop" is false, the result is never a bare leaf.
-function randomExpr(depth, canStop = true) {
-    if (depth === 0 || (canStop && Math.random() < 0.2)) {
-        return randomLeaf();
-    }
-
-    const sub = () => randomExpr(depth - 1);
-
-    const scale = () =>
-        Math.random() < 0.5
-            ? `${num(rand(0.5, 3))} * `
-            : '';
-
-    switch (pick(OPS)) {
-        case 'sin':
-            return `sin(${scale()}${sub()})`;
-
-        case 'cos':
-            return `cos(${scale()}${sub()})`;
-
-        case 'atan2':
-            return `(atan2(${sub()}, ${sub()}) / PI)`;
-
-        case 'pow':
-            return `pow(abs(${sub()}), ${num(rand(0.3, 2.5))})`;
-
-        case 'add':
-            return `sat(${sub()} + ${sub()})`;
-
-        case 'sub':
-            return `sat(${sub()} - ${sub()})`;
-
-        case 'mul':
-            return `(${sub()} * ${sub()})`;
-
-        case 'abs':
-            return `abs(${sub()})`;
-
-        case 'min':
-            return `min(${sub()}, ${sub()})`;
-
-        case 'max':
-            return `max(${sub()}, ${sub()})`;
-
-        case 'tanh':
-            return `tanh(${scale()}${sub()})`;
-
-        case 'sin-product':
-            return `(sin(${sub()}) * sin(${sub()}))`;
-
-        default:
-            return randomLeaf();
-    }
-}
-
-// Compile source text into an executable function.
-function compile(fxCode, fyCode) {
-    return new Function(
-        'x', 'y',
-        `
-        const {
-            sin, cos, atan2, pow, abs,
-            hypot, min, max, tanh, PI
-        } = Math;
-
-        const sat = (v) => v / (1 + Math.abs(v));
-
-        return [${fxCode}, ${fyCode}];
-        `
-    );
-}
-
-// Classic Julia-like variation with controlled randomness.
-function makeJuliaCheat() {
-    const amount = num(rand(0.7, 1.35));
-    const sx = num(rand(0.7, 1.5));
-    const sy = num(rand(0.7, 1.5));
-    const ox = num(rand(-0.35, 0.35));
-    const oy = num(rand(-0.35, 0.35));
-    const phase = num(rand(0, Math.PI * 2));
-    const branch = pick([0, 1]);
-
-    const ux = `(${sx} * x + ${ox})`;
-    const uy = `(${sy} * y + ${oy})`;
-    const rExpr = `(${amount} * sqrt(hypot(${ux}, ${uy})))`;
-    const thetaExpr = `(0.5 * atan2(${ux}, ${uy}) + ${phase} + ${branch} * PI)`;
-
-    const fxCode = `sat(${rExpr} * cos(${thetaExpr}))`;
-    const fyCode = `sat(${rExpr} * sin(${thetaExpr}))`;
-
-    return {
-        source: `[cheat: julia]\nx' = ${fxCode}\ny' = ${fyCode}`,
-        fn: compile(fxCode, fyCode),
+function buildPattern() {
+    const kind = pick(PATTERNS);
+    const amount = rand(0.65, 1.35);
+    const phase = rand(0, Math.PI * 2);
+    const pdjParams = {
+        a: rand(-1.8, 1.8),
+        b: rand(-2.5, 2.5),
+        c: rand(-2.5, 2.5),
+        d: rand(-2.5, 2.5),
     };
-}
+    const powCount = randInt(2, 6);
+    const useModulo = Math.random() < 0.25;
 
-// ---------- quality check ----------
+    const evalStep = (input, x1, y1, x2, y2) => {
+        let v = clampVec(input);
 
-const PROBE_N = 32;
-const OCC_N = 20;
-const MIN_OCCUPANCY = 0.20;
+        switch (kind) {
+            case 'julia':
+                v = julia(v, amount, phase);
+                break;
 
-// Input and output range.
-const RANGE = 1;
+            case 'sinusoidal':
+                v = sinusoidal(v, amount);
+                break;
 
-// Try the function on a coarse grid.
-// Returns fixed bounds if the picture has sufficient distribution.
-function probe(fn) {
-    const occupied = new Set();
-    const total = PROBE_N * PROBE_N;
-    let valid = 0;
+            case 'hyperbolic':
+                v = hyperbolic(v, amount);
+                break;
 
-    for (let i = 0; i < PROBE_N; i++) {
-        for (let j = 0; j < PROBE_N; j++) {
-            const x = -RANGE + (2 * RANGE * i) / (PROBE_N - 1);
-            const y = -RANGE + (2 * RANGE * j) / (PROBE_N - 1);
+            case 'pdj':
+                v = pdj(v, amount, pdjParams);
+                break;
 
-            const [vx, vy] = fn(x, y);
+            case 'sech':
+                v = sech(v, amount);
+                break;
 
-            if (!Number.isFinite(vx) || !Number.isFinite(vy)) {
-                continue;
+            case 'hyperbolic+pdj':
+                v = addV(hyperbolic(v, amount), pdj(v, amount, pdjParams));
+                break;
+
+            case 'julia-hyperbolic':
+                v = subV(julia(v, amount, phase), hyperbolic(v, amount));
+                break;
+
+            case 'sech*pdj':
+                v = mulV(sech(v, amount), pdj(v, amount, pdjParams));
+                break;
+
+            case 'hyperbolic/sech':
+                v = divV(hyperbolic(v, amount), sech(v, amount));
+                break;
+
+            case 'julia(hyperbolic)':
+                v = julia(hyperbolic(v, amount), amount, phase);
+                break;
+
+            case 'hyperbolic^k': {
+                const subAmt = rand(0.55, 0.95);
+                for (let k = 0; k < powCount; k++) {
+                    v = clampVec(hyperbolic(v, subAmt));
+                }
+                break;
             }
 
-            valid++;
+            case 'julia-sech-pdj': {
+                const h = hyperbolic(v, 0.5);
+                const js = julia(sech(v, 1.0), 0.5, phase);
+                const p = pdj(v, 1.0, pdjParams);
+                const left = julia(mulV(addV(h, js), p), Math.min(2.2, amount * 1.4), phase);
+                const right = pdj(v, 0.6, pdjParams);
+                v = subV(left, right);
+                break;
+            }
 
-            // Map output coordinates into occupancy grid.
-            const cx = Math.min(
-                OCC_N - 1,
-                Math.max(0, Math.floor(((vx + RANGE) / (2 * RANGE)) * OCC_N))
-            );
-
-            const cy = Math.min(
-                OCC_N - 1,
-                Math.max(0, Math.floor(((vy + RANGE) / (2 * RANGE)) * OCC_N))
-            );
-
-            occupied.add(cy * OCC_N + cx);
+            case 'sinusoidal(julia(sech))':
+            default: {
+                v = julia(sech(v, 1.0), 1.0, phase);
+                v = sinusoidal(v, (x2 - x1) * 0.5);
+                break;
+            }
         }
-    }
 
-    // Reject functions that produce too many invalid values.
-    if (valid < total * 0.99) return null;
+        v = clampVec(v);
+        if (useModulo) {
+            v = applyModulo(v, x1, y1, x2, y2);
+        }
+        return clampVec(v);
+    };
 
-    // Reject functions with insufficient spatial distribution.
-    if (occupied.size < OCC_N * OCC_N * MIN_OCCUPANCY) {
-        return null;
-    }
+    const pdjDesc = `pdj(${pdjParams.a.toFixed(2)}, ${pdjParams.b.toFixed(2)}, ${pdjParams.c.toFixed(2)}, ${pdjParams.d.toFixed(2)})`;
+    const modDesc = useModulo ? ' + mod' : '';
 
     return {
-        minX: -RANGE,
-        maxX: RANGE,
-        minY: -RANGE,
-        maxY: RANGE,
+        evalStep,
+        label: `${kind}${modDesc} | amt=${amount.toFixed(2)} | ${pdjDesc}`,
     };
 }
 
-// ---------- point cloud ----------
+function makeFoldParams(pw, ph) {
+    const extent = rand(2.2, 3.6);
+    const x1 = -extent;
+    const y1 = -extent;
+    const x2 = extent;
+    const y2 = extent;
 
-function cloudParams(w, h) {
-    for (let attempt = 0; attempt < 150; attempt++) {
-        let source;
-        let fn;
+    // Choose n (iterations per point) and scale step to keep runtime balanced.
+    const n = pick([1, 2, 3, 4, 8, 16]);
+    const baseGrid = rand(180, 260);
+    const step = (Math.sqrt(n) * (x2 - x1)) / baseGrid;
+    const jitterStd = 0.003 * (extent / 3.0);
 
-        if (Math.random() < CHEAT_CHANCE) {
-            const cheat = makeJuliaCheat();
-            source = cheat.source;
-            fn = cheat.fn;
-        } else {
-            const depth = randInt(2, 3);
-            const fxCode = randomExpr(depth, false);
-            const fyCode = randomExpr(depth, false);
-            source = `x' = ${fxCode}\ny' = ${fyCode}`;
-            fn = compile(fxCode, fyCode);
-        }
-
-        const bounds = probe(fn);
-        if (bounds === null) continue;
-
-        return {
-            source,
-            fn,
-            range: RANGE,
-            bounds,
-            rows: randInt(160, 240),
-            jitter: rand(0.0005, 0.003),
-            alpha: rand(70, 105),
-            weight: rand(1.2, 1.6),
-        };
-    }
-
-    // Fallback: a simple, bounded function.
-    const fxCode = 'sat(sin(2.00 * y) + x)';
-    const fyCode = 'sat(cos(2.00 * x) + y)';
+    const pattern = buildPattern();
 
     return {
-        source: `x' = ${fxCode}\ny' = ${fyCode}`,
-        fn: compile(fxCode, fyCode),
-        range: RANGE,
-        bounds: {
-            minX: -RANGE,
-            maxX: RANGE,
-            minY: -RANGE,
-            maxY: RANGE,
-        },
-        rows: 200,
-        jitter: 0.002,
-        alpha: 85,
-        weight: 1.3,
+        w: pw,
+        h: ph,
+        ink: INK,
+        x1,
+        y1,
+        x2,
+        y2,
+        step,
+        n,
+        jitterStd,
+        alpha: rand(35, 75),
+        weight: rand(0.9, 1.35),
+        evalStep: pattern.evalStep,
+        source: `n=${n} | ${pattern.label}`,
     };
 }
 
-// A generator function: it yields after every few rows
-// so that the work can be spread over multiple frames.
-function* drawCloud(pg, p) {
+// ---------- generator & artwork ----------
+
+function* drawFolds(pg, p) {
     const {
-        w, h, ink, fn, range, bounds,
-        rows, jitter, alpha, weight
+        w, h, ink, x1, y1, x2, y2,
+        step, n, jitterStd, alpha, weight, evalStep
     } = p;
 
-    const aspect = w / h;
-    const cols = Math.round(rows * aspect);
-
-    // Fit the output bounds to the canvas.
-    // Uniform scale preserves the shape of the artwork.
-    const spanX = bounds.maxX - bounds.minX;
-    const spanY = bounds.maxY - bounds.minY;
-
-    const scale = 0.84 * Math.min(w / spanX, h / spanY);
-
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const centerY = (bounds.minY + bounds.maxY) / 2;
-
-    const mapX = (v) => w / 2 + (v - centerX) * scale;
-    const mapY = (v) => h / 2 + (v - centerY) * scale;
-
-    const jit = Math.max(spanX, spanY) * jitter;
+    const pad = Math.min(w, h) * 0.04;
+    const mapX = (val) => pad + ((val - x1) / (x2 - x1)) * (w - pad * 2);
+    const mapY = (val) => pad + ((val - y1) / (y2 - y1)) * (h - pad * 2);
 
     pg.stroke(ink[0], ink[1], ink[2], alpha);
     pg.strokeWeight(weight);
+    pg.noFill();
 
-    for (let j = 0; j < rows; j++) {
-        const y = -range + (2 * range * j) / (rows - 1);
+    let rowCount = 0;
 
-        for (let i = 0; i < cols; i++) {
-            const x = -range + (2 * range * i) / (cols - 1);
+    for (let y = y1; y <= y2; y += step) {
+        for (let x = x1; x <= x2; x += step) {
+            let v = { x, y };
 
-            const [vx, vy] = fn(x, y);
+            for (let k = 0; k < n; k++) {
+                v = evalStep(v, x1, y1, x2, y2);
+                if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
+                    break;
+                }
 
-            if (!Number.isFinite(vx) || !Number.isFinite(vy)) {
-                continue;
+                const xx = mapX(v.x + jitterStd * gaussian());
+                const yy = mapY(v.y + jitterStd * gaussian());
+
+                if (Number.isFinite(xx) && Number.isFinite(yy)) {
+                    pg.point(xx, yy);
+                }
             }
-
-            pg.point(
-                mapX(vx + jit * gaussian()),
-                mapY(vy + jit * gaussian())
-            );
         }
 
-        if ((j + 1) % YIELD_EVERY_ROWS === 0) {
+        rowCount++;
+        if (rowCount % YIELD_EVERY_ROWS === 0) {
             yield;
         }
     }
 }
 
-// ---------- artwork ----------
-
 const queue = [];  // artworks that are still being painted
 
 export class Artwork {
     constructor() {
-        // Size and aspect ratio (log scale).
-        // Tall and wide artworks are equally likely.
         const aspect = Math.exp(rand(Math.log(0.6), Math.log(1.8)));
         const scale = rand(0.5, 1);
 
@@ -356,13 +335,7 @@ export class Artwork {
         const pw = Math.round(w * PX_PER_UNIT);
         const ph = Math.round(h * PX_PER_UNIT);
 
-        this.params = {
-            w: pw,
-            h: ph,
-            ink: INK,
-            ...cloudParams(pw, ph),
-        };
-
+        this.params = makeFoldParams(pw, ph);
         this.source = this.params.source;
 
         this.pg = createGraphics(pw, ph);
@@ -370,13 +343,11 @@ export class Artwork {
         this.pg.background(PAPER);
 
         this.image = null;
-        this.generator = drawCloud(this.pg, this.params);
+        this.generator = drawFolds(this.pg, this.params);
 
         queue.push(this);
     }
 
-    // While painting: the graphics.
-    // After completion: a plain image.
     get texture() {
         return this.image ?? this.pg;
     }
@@ -388,7 +359,6 @@ export class Artwork {
     }
 }
 
-// Paint for at most budgetMs milliseconds per frame.
 export function updateArt(budgetMs = 6) {
     const start = performance.now();
 
