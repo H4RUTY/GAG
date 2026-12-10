@@ -1,5 +1,6 @@
 import { Player } from './player.js';
 import { Maze } from './maze.js';
+import { updateArt } from './art.js';
 
 let player;
 let maze;
@@ -18,12 +19,12 @@ function draw() {
     directionalLight(255, 255, 255, -0.3, 1, -0.5);
 
     player.update(deltaTime / 1000);
-    player.applyCamera(player.topView ? maze.getBounds() : null);
 
     const animating = player.topProgress > 0;
     player.applyCamera(animating ? maze.getBounds() : null);
 
     maze.update(player.x, player.z);
+    updateArt();
     maze.draw(player.topProgress);
 
     if (animating) {

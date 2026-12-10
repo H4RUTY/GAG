@@ -1,3 +1,5 @@
+import { Artwork } from './art.js';
+
 export const CELL_SIZE = 400;
 const WALL_HEIGHT = 300;
 const WALL_THICKNESS = 20;
@@ -5,6 +7,8 @@ const RADIUS = 2;            // cells kept around the player
 const STEPS_PER_FRAME = 50;  // limit the work per frame
 const NEWEST_RATIO = 0.7;    // 1.0 = long corridors, 0.0 = many short branches
 const BRAID_CHANCE = 0.7;  // 0 = keep all dead ends, 1 = remove (almost) all
+const ART_CHANCE = 0.35;  // probability that a wall surface has an artwork
+const ART_CENTER_Y = 150; // center height of artworks (eye height is 160)
 
 const DIRS = {
     N: { dx: 0,  dz: -1, opposite: 'S' },
@@ -13,6 +17,21 @@ const DIRS = {
     W: { dx: -1, dz: 0,  opposite: 'E' },
 };
 const DIR_NAMES = Object.keys(DIRS);
+
+// Where the artwork goes on the inner face of the wall of "cell" in "dir".
+function artPlacement(cell, dir) {
+    const x0 = cell.x * CELL_SIZE;
+    const z0 = cell.z * CELL_SIZE;
+    const mid = CELL_SIZE / 2;
+    const inner = WALL_THICKNESS / 2 + 1;  // 1 unit in front of the wall surface
+
+    switch (dir) {
+        case 'N': return { x: x0 + mid, z: z0 + inner, rotY: 0 };
+        case 'S': return { x: x0 + mid, z: z0 + CELL_SIZE - inner, rotY: Math.PI };
+        case 'W': return { x: x0 + inner, z: z0 + mid, rotY: Math.PI / 2 };
+        case 'E': return { x: x0 + CELL_SIZE - inner, z: z0 + mid, rotY: -Math.PI / 2 };
+    }
+}
 
 function keyOf(x, z) {
     return `${x},${z}`;
@@ -26,6 +45,7 @@ export class Maze {
         this.active = [];   // cells that may still grow
         this.dormant = [];  // cells waiting for the player to come closer
         this.addCell(0, 0);
+        this.artworks = new Map();  // "x,z,dir" -> Artwork or null
     }
 
     addCell(x, z) {
@@ -142,10 +162,16 @@ export class Maze {
     }
 
     draw(topAmount = 0) {
-        this.wallShade = 255 * (1 - topAmount);  // white -> black
+        this.wallShade = 255 * (1 - topAmount);
         for (const cell of this.cells.values()) {
             this.drawFloor(cell);
             this.drawWalls(cell);
+        }
+
+        // Artworks are drawn without lights, so that their colors stay true.
+        noLights();
+        for (const cell of this.cells.values()) {
+            this.drawArt(cell);
         }
     }
 
@@ -209,5 +235,37 @@ export class Maze {
             minZ: minZ * CELL_SIZE,
             maxZ: (maxZ + 1) * CELL_SIZE,
         };
+    }
+
+    // Decide once (and remember) whether this wall surface has an artwork.
+    artFor(cell, dir) {
+        const key = `${cell.x},${cell.z},${dir}`;
+        if (!this.artworks.has(key)) {
+            this.artworks.set(key, Math.random() < ART_CHANCE ? new Artwork() : null);
+        }
+        return this.artworks.get(key);
+    }
+
+    drawArt(cell) {
+        for (const dir of DIR_NAMES) {
+            if (cell.open[dir]) continue;  // no wall here
+
+            // Skip walls whose neighbor does not exist yet:
+            // the wall may be removed when the maze grows.
+            const nx = cell.x + DIRS[dir].dx;
+            const nz = cell.z + DIRS[dir].dz;
+            if (!this.cells.has(keyOf(nx, nz))) continue;
+
+            const art = this.artFor(cell, dir);
+            if (art === null) continue;
+
+            const place = artPlacement(cell, dir);
+            push();
+            translate(place.x, -ART_CENTER_Y, place.z);
+            rotateY(place.rotY);
+            texture(art.texture);
+            plane(art.w, art.h);
+            pop();
+        }
     }
 }
