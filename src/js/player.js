@@ -1,7 +1,7 @@
 import { CELL_SIZE } from './maze.js';
 
 const EYE_HEIGHT = 160;   // y = -EYE_HEIGHT
-const MOVE_SPEED = 400;   // units per second
+const MOVE_SPEED = 500;   // units per second
 const MOUSE_SENSITIVITY = 0.002;
 const TOP_DURATION = 1.5;  // seconds for the camera transition
 const FOV = Math.PI / 3;

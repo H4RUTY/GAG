@@ -1,4 +1,4 @@
-const PX_PER_UNIT = 1.5;  // texture pixels per world unit
+const PX_PER_UNIT = 3.0;  // texture pixels per world unit
 const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
@@ -103,7 +103,7 @@ function mulV(a, b) {
 }
 
 function divV(a, b) {
-    const eps = 1.0e-4;
+    const eps = 1.0e-3;
     const dx = Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x;
     const dy = Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y;
     return { x: a.x / dx, y: a.y / dy };
@@ -119,27 +119,19 @@ function applyModulo(v, x1, y1, x2, y2) {
     return { x: mx + x1, y: my + y1 };
 }
 
-// ---------- random pattern & step builder ----------
+// ---------- random variation & expression builder ----------
 
-const PATTERNS = [
+const BASE_VARIATIONS = [
     'julia',
     'sinusoidal',
     'hyperbolic',
     'pdj',
     'sech',
-    'hyperbolic+pdj',
-    'julia-hyperbolic',
-    'sech*pdj',
-    'hyperbolic/sech',
-    'julia(hyperbolic)',
-    'hyperbolic^k',
-    'julia-sech-pdj',
-    'sinusoidal(julia(sech))',
 ];
 
-function buildPattern() {
-    const kind = pick(PATTERNS);
-    const amount = rand(0.65, 1.35);
+function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
+    const kind = forcedKind ?? pick(BASE_VARIATIONS);
+    const amount = rand(0.6, 1.35) * amountScale;
     const phase = rand(0, Math.PI * 2);
     const pdjParams = {
         a: rand(-1.8, 1.8),
@@ -147,92 +139,121 @@ function buildPattern() {
         c: rand(-2.5, 2.5),
         d: rand(-2.5, 2.5),
     };
-    const powCount = randInt(2, 6);
+
+    switch (kind) {
+        case 'julia':
+            return {
+                name: 'julia',
+                fn: (v) => julia(v, amount, phase),
+            };
+
+        case 'sinusoidal':
+            return {
+                name: 'sinusoidal',
+                fn: (v) => sinusoidal(v, amount),
+            };
+
+        case 'hyperbolic':
+            return {
+                name: 'hyperbolic',
+                fn: (v) => hyperbolic(v, amount),
+            };
+
+        case 'pdj':
+            return {
+                name: 'pdj',
+                fn: (v) => pdj(v, amount, pdjParams),
+            };
+
+        case 'sech':
+        default:
+            return {
+                name: 'sech',
+                fn: (v) => sech(v, amount),
+            };
+    }
+}
+
+function applyBinaryOp(op, a, b) {
+    switch (op) {
+        case '+':
+            return addV(a, b);
+        case '-':
+            return subV(a, b);
+        case '*':
+            return mulV(a, b);
+        case '/':
+        default:
+            return divV(a, b);
+    }
+}
+
+// Recursively builds a random variation expression of depth 0..2.
+function buildVariationNode(depth) {
+    if (depth <= 0) {
+        return createAtomicVariation();
+    }
+
+    const mode = pick(['single', 'binary', 'binary', 'compose', 'power']);
+
+    if (mode === 'single') {
+        return createAtomicVariation();
+    }
+
+    if (mode === 'binary') {
+        const left = buildVariationNode(depth - 1);
+        const right = buildVariationNode(depth - 1);
+        const op = pick(['+', '-', '*', '/']);
+        return {
+            name: `(${left.name} ${op} ${right.name})`,
+            fn: (v) => clampVec(applyBinaryOp(op, left.fn(v), right.fn(v))),
+        };
+    }
+
+    if (mode === 'compose') {
+        const outer = createAtomicVariation();
+        const inner = buildVariationNode(depth - 1);
+        return {
+            name: `${outer.name}(${inner.name})`,
+            fn: (v) => clampVec(outer.fn(clampVec(inner.fn(v)))),
+        };
+    }
+
+    // mode === 'power': repeat a variation k times
+    const base = createAtomicVariation(null, 0.8);
+    const k = randInt(2, 5);
+    return {
+        name: `${base.name}^${k}`,
+        fn: (v) => {
+            let cur = v;
+            for (let i = 0; i < k; i++) {
+                cur = clampVec(base.fn(cur));
+            }
+            return cur;
+        },
+    };
+}
+
+function buildPattern() {
+    const depth = pick([1, 1, 2]);
+    const expr = buildVariationNode(depth);
     const useModulo = Math.random() < 0.25;
 
     const evalStep = (input, x1, y1, x2, y2) => {
         let v = clampVec(input);
+        v = clampVec(expr.fn(v));
 
-        switch (kind) {
-            case 'julia':
-                v = julia(v, amount, phase);
-                break;
-
-            case 'sinusoidal':
-                v = sinusoidal(v, amount);
-                break;
-
-            case 'hyperbolic':
-                v = hyperbolic(v, amount);
-                break;
-
-            case 'pdj':
-                v = pdj(v, amount, pdjParams);
-                break;
-
-            case 'sech':
-                v = sech(v, amount);
-                break;
-
-            case 'hyperbolic+pdj':
-                v = addV(hyperbolic(v, amount), pdj(v, amount, pdjParams));
-                break;
-
-            case 'julia-hyperbolic':
-                v = subV(julia(v, amount, phase), hyperbolic(v, amount));
-                break;
-
-            case 'sech*pdj':
-                v = mulV(sech(v, amount), pdj(v, amount, pdjParams));
-                break;
-
-            case 'hyperbolic/sech':
-                v = divV(hyperbolic(v, amount), sech(v, amount));
-                break;
-
-            case 'julia(hyperbolic)':
-                v = julia(hyperbolic(v, amount), amount, phase);
-                break;
-
-            case 'hyperbolic^k': {
-                const subAmt = rand(0.55, 0.95);
-                for (let k = 0; k < powCount; k++) {
-                    v = clampVec(hyperbolic(v, subAmt));
-                }
-                break;
-            }
-
-            case 'julia-sech-pdj': {
-                const h = hyperbolic(v, 0.5);
-                const js = julia(sech(v, 1.0), 0.5, phase);
-                const p = pdj(v, 1.0, pdjParams);
-                const left = julia(mulV(addV(h, js), p), Math.min(2.2, amount * 1.4), phase);
-                const right = pdj(v, 0.6, pdjParams);
-                v = subV(left, right);
-                break;
-            }
-
-            case 'sinusoidal(julia(sech))':
-            default: {
-                v = julia(sech(v, 1.0), 1.0, phase);
-                v = sinusoidal(v, (x2 - x1) * 0.5);
-                break;
-            }
-        }
-
-        v = clampVec(v);
         if (useModulo) {
             v = applyModulo(v, x1, y1, x2, y2);
         }
         return clampVec(v);
     };
 
-    const pdjDesc = `pdj(${pdjParams.a.toFixed(2)}, ${pdjParams.b.toFixed(2)}, ${pdjParams.c.toFixed(2)}, ${pdjParams.d.toFixed(2)})`;
     const modDesc = useModulo ? ' + mod' : '';
 
     return {
         evalStep,
-        label: `${kind}${modDesc} | amt=${amount.toFixed(2)} | ${pdjDesc}`,
+        label: `${expr.name}${modDesc}`,
     };
 }
 

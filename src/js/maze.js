@@ -7,7 +7,7 @@ const RADIUS = 2;            // cells kept around the player
 const STEPS_PER_FRAME = 50;  // limit the work per frame
 const NEWEST_RATIO = 0.7;    // 1.0 = long corridors, 0.0 = many short branches
 const BRAID_CHANCE = 0.7;  // 0 = keep all dead ends, 1 = remove (almost) all
-const ART_CHANCE = 0.35;  // probability that a wall surface has an artwork
+const ART_CHANCE = 0.7;  // probability that a wall surface has an artwork
 const ART_CENTER_Y = 150; // center height of artworks (eye height is 160)
 
 const DIRS = {
