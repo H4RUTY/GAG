@@ -3,6 +3,8 @@ import { CELL_SIZE } from './maze.js';
 const EYE_HEIGHT = 160;   // y = -EYE_HEIGHT
 const MOVE_SPEED = 400;   // units per second
 const MOUSE_SENSITIVITY = 0.002;
+const TOP_DURATION = 1.5;  // seconds for the camera transition
+const FOV = Math.PI / 3;
 
 export class Player {
     constructor() {
@@ -12,6 +14,7 @@ export class Player {
         this.pitch = 0;   // positive = looking down
         this.keys = new Set();
         this.topView = false;
+        this.topProgress = 0;  // 0 = first person, 1 = top view
 
         window.addEventListener('keydown', (e) => this.keys.add(e.code));
         window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -38,6 +41,13 @@ export class Player {
 
     update(dt) {
         dt = Math.min(dt, 0.1);  // avoid a huge jump after a tab switch
+        const target = this.topView ? 1 : 0;
+        const step = dt / TOP_DURATION;
+        if (this.topProgress < target) {
+            this.topProgress = Math.min(target, this.topProgress + step);
+        } else if (this.topProgress > target) {
+            this.topProgress = Math.max(target, this.topProgress - step);
+        }
 
         // Movement is horizontal only, so pitch is ignored here.
         const forwardX = Math.sin(this.yaw);
@@ -60,45 +70,51 @@ export class Player {
         }
     }
 
+    // bounds can be null while topProgress is 0.
     applyCamera(bounds) {
-        if (this.topView) {
-            this.applyTopCamera(bounds);
-        } else {
-            this.applyFirstPersonCamera();
-        }
-    }
+        const p = this.topProgress;
+        const t = p * p * (3 - 2 * p);  // smoothstep: slow start, slow end
 
-    applyFirstPersonCamera() {
+        // First-person eye and target.
         const eyeY = -EYE_HEIGHT;
         const lookX = Math.cos(this.pitch) * Math.sin(this.yaw);
         const lookY = Math.sin(this.pitch);
         const lookZ = -Math.cos(this.pitch) * Math.cos(this.yaw);
+        const fpEye = [this.x, eyeY, this.z];
+        const fpTarget = [this.x + lookX, eyeY + lookY, this.z + lookZ];
 
-        perspective(PI / 3, width / height, 1, 5000);
-        camera(
-            this.x, eyeY, this.z,
-            this.x + lookX, eyeY + lookY, this.z + lookZ,
-            0, 1, 0
-        );
-    }
+        perspective(FOV, width / height, 1, 20000);
 
-    applyTopCamera(bounds) {
+        if (t === 0 || !bounds) {
+            camera(...fpEye, ...fpTarget, 0, 1, 0);
+            return;
+        }
+
+        // Top-view eye and target.
         const margin = 200;
         const centerX = (bounds.minX + bounds.maxX) / 2;
         const centerZ = (bounds.minZ + bounds.maxZ) / 2;
         const sizeX = bounds.maxX - bounds.minX + margin * 2;
         const sizeZ = bounds.maxZ - bounds.minZ + margin * 2;
-
-        // Fit the whole maze in the window, keeping the aspect ratio.
         const aspect = width / height;
         const halfH = Math.max(sizeZ, sizeX / aspect) / 2;
-        const halfW = halfH * aspect;
+        const height3d = halfH / Math.tan(FOV / 2);  // distance that fits the maze
 
-        ortho(-halfW, halfW, -halfH, halfH, 1, 6000);
-        camera(
-            centerX, -3000, centerZ,  // above the center of the maze
-            centerX, 0, centerZ,
-            0, 0, 1
-        );
+        const topEye = [centerX, -height3d, centerZ];
+        const topTarget = [centerX, 0, centerZ];
+
+        // Interpolate everything. The up vector goes from (0,1,0) to (0,0,1).
+        const ex = lerp(fpEye[0], topEye[0], t);
+        const ey = lerp(fpEye[1], topEye[1], t);
+        const ez = lerp(fpEye[2], topEye[2], t);
+        const tx = lerp(fpTarget[0], topTarget[0], t);
+        const ty = lerp(fpTarget[1], topTarget[1], t);
+        const tz = lerp(fpTarget[2], topTarget[2], t);
+
+        const uy = 1 - t;
+        const uz = t;
+        const ulen = Math.hypot(uy, uz);
+
+        camera(ex, ey, ez, tx, ty, tz, 0, uy / ulen, uz / ulen);
     }
 }

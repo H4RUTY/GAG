@@ -20,13 +20,16 @@ function draw() {
     player.update(deltaTime / 1000);
     player.applyCamera(player.topView ? maze.getBounds() : null);
 
-    maze.update(player.x, player.z);
-    maze.draw(player.topView);
+    const animating = player.topProgress > 0;
+    player.applyCamera(animating ? maze.getBounds() : null);
 
-    if (player.topView) {
+    maze.update(player.x, player.z);
+    maze.draw(player.topProgress);
+
+    if (animating) {
         push();
         fill(255, 0, 0);
-        translate(player.x, -400, player.z);  // above the wall tops (-300)
+        translate(player.x, -400, player.z);
         sphere(40);
         pop();
     }

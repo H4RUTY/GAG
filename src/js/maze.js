@@ -141,8 +141,8 @@ export class Maze {
         neighbor.open[DIRS[dir].opposite] = true;
     }
 
-    draw(topView = false) {
-        this.wallShade = topView ? 0 : 255;  // black walls in the top view
+    draw(topAmount = 0) {
+        this.wallShade = 255 * (1 - topAmount);  // white -> black
         for (const cell of this.cells.values()) {
             this.drawFloor(cell);
             this.drawWalls(cell);
