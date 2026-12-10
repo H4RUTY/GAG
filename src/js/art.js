@@ -3,13 +3,9 @@ const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
 const INK = [30, 30, 30];
-const ACCENT_CHANCE = 0.15;
-const ACCENTS = [
-    [40, 80, 170],
-    [220, 140, 20],
-    [20, 130, 110],
-    [170, 40, 120],
-];
+
+// Probability of using a classic pattern ("cheat") with random variation.
+const CHEAT_CHANCE = 0.25;
 
 // Yield every N rows to reduce generator and timing overhead.
 const YIELD_EVERY_ROWS = 8;
@@ -142,6 +138,30 @@ function compile(fxCode, fyCode) {
     );
 }
 
+// Classic Julia-like variation with controlled randomness.
+function makeJuliaCheat() {
+    const amount = num(rand(0.7, 1.35));
+    const sx = num(rand(0.7, 1.5));
+    const sy = num(rand(0.7, 1.5));
+    const ox = num(rand(-0.35, 0.35));
+    const oy = num(rand(-0.35, 0.35));
+    const phase = num(rand(0, Math.PI * 2));
+    const branch = pick([0, 1]);
+
+    const ux = `(${sx} * x + ${ox})`;
+    const uy = `(${sy} * y + ${oy})`;
+    const rExpr = `(${amount} * sqrt(hypot(${ux}, ${uy})))`;
+    const thetaExpr = `(0.5 * atan2(${ux}, ${uy}) + ${phase} + ${branch} * PI)`;
+
+    const fxCode = `sat(${rExpr} * cos(${thetaExpr}))`;
+    const fyCode = `sat(${rExpr} * sin(${thetaExpr}))`;
+
+    return {
+        source: `[cheat: julia]\nx' = ${fxCode}\ny' = ${fyCode}`,
+        fn: compile(fxCode, fyCode),
+    };
+}
+
 // ---------- quality check ----------
 
 const PROBE_N = 32;
@@ -206,18 +226,26 @@ function probe(fn) {
 
 function cloudParams(w, h) {
     for (let attempt = 0; attempt < 150; attempt++) {
-        const depth = randInt(2, 3);
+        let source;
+        let fn;
 
-        const fxCode = randomExpr(depth, false);
-        const fyCode = randomExpr(depth, false);
+        if (Math.random() < CHEAT_CHANCE) {
+            const cheat = makeJuliaCheat();
+            source = cheat.source;
+            fn = cheat.fn;
+        } else {
+            const depth = randInt(2, 3);
+            const fxCode = randomExpr(depth, false);
+            const fyCode = randomExpr(depth, false);
+            source = `x' = ${fxCode}\ny' = ${fyCode}`;
+            fn = compile(fxCode, fyCode);
+        }
 
-        const fn = compile(fxCode, fyCode);
         const bounds = probe(fn);
-
         if (bounds === null) continue;
 
         return {
-            source: `x' = ${fxCode}\ny' = ${fyCode}`,
+            source,
             fn,
             range: RANGE,
             bounds,
@@ -328,14 +356,10 @@ export class Artwork {
         const pw = Math.round(w * PX_PER_UNIT);
         const ph = Math.round(h * PX_PER_UNIT);
 
-        const ink = Math.random() < ACCENT_CHANCE
-            ? pick(ACCENTS)
-            : INK;
-
         this.params = {
             w: pw,
             h: ph,
-            ink,
+            ink: INK,
             ...cloudParams(pw, ph),
         };
 
