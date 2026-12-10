@@ -268,4 +268,55 @@ export class Maze {
             pop();
         }
     }
+
+    // Returns axis-aligned wall boxes in XZ around world position (px, pz).
+    getWallCollidersAround(px, pz, margin = CELL_SIZE * 1.5) {
+        const minCx = Math.floor((px - margin) / CELL_SIZE);
+        const maxCx = Math.floor((px + margin) / CELL_SIZE);
+        const minCz = Math.floor((pz - margin) / CELL_SIZE);
+        const maxCz = Math.floor((pz + margin) / CELL_SIZE);
+
+        const halfT = WALL_THICKNESS / 2;
+        const halfC = CELL_SIZE / 2;
+        const len = CELL_SIZE + WALL_THICKNESS;
+        const halfLen = len / 2;
+        const boxes = [];
+
+        const pushBox = (cxWorld, czWorld, sx, sz) => {
+            boxes.push({
+                minX: cxWorld - sx / 2,
+                maxX: cxWorld + sx / 2,
+                minZ: czWorld - sz / 2,
+                maxZ: czWorld + sz / 2,
+            });
+        };
+
+        for (let cz = minCz; cz <= maxCz; cz++) {
+            for (let cx = minCx; cx <= maxCx; cx++) {
+                const cell = this.cells.get(keyOf(cx, cz));
+                if (!cell) continue;
+
+                const x0 = cx * CELL_SIZE;
+                const z0 = cz * CELL_SIZE;
+
+                if (!cell.open.N) {
+                    pushBox(x0 + halfC, z0, len, WALL_THICKNESS);
+                }
+                if (!cell.open.W) {
+                    pushBox(x0, z0 + halfC, WALL_THICKNESS, len);
+                }
+                if (!cell.open.E && !this.cells.has(keyOf(cx + 1, cz))) {
+                    pushBox(x0 + CELL_SIZE, z0 + halfC, WALL_THICKNESS, len);
+                }
+                if (!cell.open.S && !this.cells.has(keyOf(cx, cz + 1))) {
+                    pushBox(x0 + halfC, z0 + CELL_SIZE, len, WALL_THICKNESS);
+                }
+            }
+        }
+
+        // Prevent unused warning if needed; halfT/halfLen kept for clarity.
+        void halfT;
+        void halfLen;
+        return boxes;
+    }
 }

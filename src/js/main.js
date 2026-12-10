@@ -18,7 +18,8 @@ function draw() {
     ambientLight(160);
     directionalLight(255, 255, 255, -0.3, 1, -0.5);
 
-    player.update(deltaTime / 1000);
+    const colliders = maze.getWallCollidersAround(player.x, player.z);
+    player.update(deltaTime / 1000, colliders);
 
     const animating = player.topProgress > 0;
     player.applyCamera(animating ? maze.getBounds() : null);

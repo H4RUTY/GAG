@@ -5,6 +5,7 @@ const MOVE_SPEED = 500;   // units per second
 const MOUSE_SENSITIVITY = 0.002;
 const TOP_DURATION = 1.5;  // seconds for the camera transition
 const FOV = Math.PI / 3;
+const PLAYER_RADIUS = 35;  // collision radius in world units
 
 export class Player {
     constructor() {
@@ -116,5 +117,75 @@ export class Player {
         const ulen = Math.hypot(uy, uz);
 
         camera(ex, ey, ez, tx, ty, tz, 0, uy / ulen, uz / ulen);
+    }
+
+    resolveCollisions(colliders) {
+        if (!colliders || colliders.length === 0) return;
+
+        for (const box of colliders) {
+            // Closest point on the AABB to the player circle center (this.x, this.z).
+            const closestX = Math.max(box.minX, Math.min(this.x, box.maxX));
+            const closestZ = Math.max(box.minZ, Math.min(this.z, box.maxZ));
+
+            const dx = this.x - closestX;
+            const dz = this.z - closestZ;
+            const distSq = dx * dx + dz * dz;
+
+            if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+                const dist = Math.sqrt(distSq);
+                if (dist > 1e-6) {
+                    const overlap = PLAYER_RADIUS - dist;
+                    this.x += (dx / dist) * overlap;
+                    this.z += (dz / dist) * overlap;
+                } else {
+                    // Fallback if center is inside the box: push out along shallowest axis.
+                    const penLeft = Math.abs(this.x - box.minX);
+                    const penRight = Math.abs(box.maxX - this.x);
+                    const penTop = Math.abs(this.z - box.minZ);
+                    const penBottom = Math.abs(box.maxZ - this.z);
+                    const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+                    if (minPen === penLeft) this.x = box.minX - PLAYER_RADIUS;
+                    else if (minPen === penRight) this.x = box.maxX + PLAYER_RADIUS;
+                    else if (minPen === penTop) this.z = box.minZ - PLAYER_RADIUS;
+                    else this.z = box.maxZ + PLAYER_RADIUS;
+                }
+            }
+        }
+    }
+
+    update(dt, colliders = []) {
+        dt = Math.min(dt, 0.1);  // avoid a huge jump after a tab switch
+        const target = this.topView ? 1 : 0;
+        const step = dt / TOP_DURATION;
+        if (this.topProgress < target) {
+            this.topProgress = Math.min(target, this.topProgress + step);
+        } else if (this.topProgress > target) {
+            this.topProgress = Math.max(target, this.topProgress - step);
+        }
+
+        // Movement is horizontal only, so pitch is ignored here.
+        const forwardX = Math.sin(this.yaw);
+        const forwardZ = -Math.cos(this.yaw);
+        const rightX = Math.cos(this.yaw);
+        const rightZ = Math.sin(this.yaw);
+
+        let moveX = 0;
+        let moveZ = 0;
+        if (this.keys.has('KeyW')) { moveX += forwardX; moveZ += forwardZ; }
+        if (this.keys.has('KeyS')) { moveX -= forwardX; moveZ -= forwardZ; }
+        if (this.keys.has('KeyD')) { moveX += rightX;   moveZ += rightZ; }
+        if (this.keys.has('KeyA')) { moveX -= rightX;   moveZ -= rightZ; }
+
+        // Normalize so that diagonal movement is not faster.
+        const length = Math.hypot(moveX, moveZ);
+        if (length > 0) {
+            this.x += (moveX / length) * MOVE_SPEED * dt;
+            this.z += (moveZ / length) * MOVE_SPEED * dt;
+        }
+
+        if (!this.topView) {
+            this.resolveCollisions(colliders);
+        }
     }
 }
