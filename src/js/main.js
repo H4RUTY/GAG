@@ -14,11 +14,22 @@ function draw() {
     background(240);
     noStroke();
 
+    ambientLight(160);
+    directionalLight(255, 255, 255, -0.3, 1, -0.5);
+
     player.update(deltaTime / 1000);
-    player.applyCamera();
+    player.applyCamera(player.topView ? maze.getBounds() : null);
 
     maze.update(player.x, player.z);
-    maze.draw();
+    maze.draw(player.topView);
+
+    if (player.topView) {
+        push();
+        fill(255, 0, 0);
+        translate(player.x, -400, player.z);  // above the wall tops (-300)
+        sphere(40);
+        pop();
+    }
 }
 
 function windowResized() {

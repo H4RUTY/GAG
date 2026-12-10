@@ -1,17 +1,26 @@
+import { CELL_SIZE } from './maze.js';
+
 const EYE_HEIGHT = 160;   // y = -EYE_HEIGHT
 const MOVE_SPEED = 400;   // units per second
 const MOUSE_SENSITIVITY = 0.002;
 
 export class Player {
     constructor() {
-        this.x = 0;
-        this.z = 0;
+        this.x = CELL_SIZE / 2;
+        this.z = CELL_SIZE / 2;
         this.yaw = 0;     // 0: looking toward -z
         this.pitch = 0;   // positive = looking down
         this.keys = new Set();
+        this.topView = false;
 
         window.addEventListener('keydown', (e) => this.keys.add(e.code));
         window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyT' && !e.repeat) {
+                this.topView = !this.topView;
+            }
+        });
 
         this.dragging = false;
 
@@ -51,7 +60,15 @@ export class Player {
         }
     }
 
-    applyCamera() {
+    applyCamera(bounds) {
+        if (this.topView) {
+            this.applyTopCamera(bounds);
+        } else {
+            this.applyFirstPersonCamera();
+        }
+    }
+
+    applyFirstPersonCamera() {
         const eyeY = -EYE_HEIGHT;
         const lookX = Math.cos(this.pitch) * Math.sin(this.yaw);
         const lookY = Math.sin(this.pitch);
@@ -59,9 +76,29 @@ export class Player {
 
         perspective(PI / 3, width / height, 1, 5000);
         camera(
-            this.x, eyeY, this.z,                          // eye
-            this.x + lookX, eyeY + lookY, this.z + lookZ,  // target
-            0, 1, 0                                        // up
+            this.x, eyeY, this.z,
+            this.x + lookX, eyeY + lookY, this.z + lookZ,
+            0, 1, 0
+        );
+    }
+
+    applyTopCamera(bounds) {
+        const margin = 200;
+        const centerX = (bounds.minX + bounds.maxX) / 2;
+        const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+        const sizeX = bounds.maxX - bounds.minX + margin * 2;
+        const sizeZ = bounds.maxZ - bounds.minZ + margin * 2;
+
+        // Fit the whole maze in the window, keeping the aspect ratio.
+        const aspect = width / height;
+        const halfH = Math.max(sizeZ, sizeX / aspect) / 2;
+        const halfW = halfH * aspect;
+
+        ortho(-halfW, halfW, -halfH, halfH, 1, 6000);
+        camera(
+            centerX, -3000, centerZ,  // above the center of the maze
+            centerX, 0, centerZ,
+            0, 0, 1
         );
     }
 }
