@@ -46,13 +46,11 @@ export class Player {
 
         window.addEventListener('mousedown', () => {
             this.dragging = true;
-            this.spawnSpinActive = false;
         });
         window.addEventListener('mouseup', () => { this.dragging = false; });
 
         document.addEventListener('mousemove', (e) => {
             if (!this.dragging) return;
-            this.spawnSpinActive = false;
             this.yaw -= e.movementX * MOUSE_SENSITIVITY;
             this.pitch -= e.movementY * MOUSE_SENSITIVITY;
             const limit = Math.PI / 2 - 0.01;

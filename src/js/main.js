@@ -2,6 +2,8 @@ import { Player } from './player.js';
 import { Maze } from './maze.js';
 import { updateArt } from './art.js';
 
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=content_copy,check';
+
 let player;
 let maze;
 let copyBtn;
@@ -9,14 +11,18 @@ let copyIcon;
 let copyLabel;
 let copyResetTimer = null;
 
-function initCopyButton() {
-    if (!document.getElementById('material-symbols-outlined-font')) {
+function ensureStylesheet(id, href) {
+    if (!document.getElementById(id)) {
         const fontLink = document.createElement('link');
-        fontLink.id = 'material-symbols-outlined-font';
+        fontLink.id = id;
         fontLink.rel = 'stylesheet';
-        fontLink.href = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=content_copy';
+        fontLink.href = href;
         document.head.appendChild(fontLink);
     }
+}
+
+function initCopyButton() {
+    ensureStylesheet('material-symbols-outlined-font', MATERIAL_ICONS_FONT_URL);
 
     if (!document.getElementById('copy-source-button-style')) {
         const style = document.createElement('style');
@@ -53,8 +59,18 @@ function initCopyButton() {
                 cursor: not-allowed;
             }
             #copy-source-btn .material-symbols-outlined {
+                font-family: 'Material Symbols Outlined';
+                font-weight: normal;
+                font-style: normal;
                 font-size: 18px;
                 line-height: 1;
+                letter-spacing: normal;
+                text-transform: none;
+                display: inline-block;
+                white-space: nowrap;
+                word-wrap: normal;
+                direction: ltr;
+                -webkit-font-smoothing: antialiased;
             }
         `;
         document.head.appendChild(style);
@@ -94,6 +110,7 @@ function initCopyButton() {
             document.body.removeChild(textarea);
         }
 
+        ensureStylesheet('material-symbols-outlined-font', MATERIAL_ICONS_FONT_URL);
         copyIcon.textContent = 'check';
         copyLabel.textContent = 'Copied';
         if (copyResetTimer) {
