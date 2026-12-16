@@ -4,11 +4,119 @@ import { updateArt } from './art.js';
 
 let player;
 let maze;
+let copyBtn;
+let copyIcon;
+let copyLabel;
+let copyResetTimer = null;
+
+function initCopyButton() {
+    if (!document.getElementById('material-symbols-outlined-font')) {
+        const fontLink = document.createElement('link');
+        fontLink.id = 'material-symbols-outlined-font';
+        fontLink.rel = 'stylesheet';
+        fontLink.href = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=content_copy';
+        document.head.appendChild(fontLink);
+    }
+
+    if (!document.getElementById('copy-source-button-style')) {
+        const style = document.createElement('style');
+        style.id = 'copy-source-button-style';
+        style.textContent = `
+            #copy-source-btn {
+                position: fixed;
+                top: 16px;
+                right: 16px;
+                z-index: 1000;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 8px 12px;
+                border: 1px solid rgba(30, 30, 30, 0.2);
+                border-radius: 8px;
+                background: rgba(247, 246, 242, 0.94);
+                color: #1e1e1e;
+                font-family: monospace;
+                font-size: 12px;
+                cursor: pointer;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+                backdrop-filter: blur(6px);
+                transition: background-color 0.15s ease, transform 0.1s ease;
+            }
+            #copy-source-btn:hover:not(:disabled) {
+                background: #ffffff;
+            }
+            #copy-source-btn:active:not(:disabled) {
+                transform: scale(0.97);
+            }
+            #copy-source-btn:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            #copy-source-btn .material-symbols-outlined {
+                font-size: 18px;
+                line-height: 1;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    copyBtn = document.createElement('button');
+    copyBtn.id = 'copy-source-btn';
+    copyBtn.type = 'button';
+    copyBtn.title = 'Copy source code';
+
+    copyIcon = document.createElement('span');
+    copyIcon.className = 'material-symbols-outlined';
+    copyIcon.setAttribute('aria-hidden', 'true');
+    copyIcon.textContent = 'content_copy';
+
+    copyLabel = document.createElement('span');
+    copyLabel.textContent = 'Copy Source';
+
+    copyBtn.appendChild(copyIcon);
+    copyBtn.appendChild(copyLabel);
+    document.body.appendChild(copyBtn);
+
+    copyBtn.addEventListener('click', async () => {
+        const targetArt = maze ? maze.getClosestArtwork(player.x, player.z) : null;
+        if (!targetArt || !targetArt.htmlSource) return;
+
+        try {
+            await navigator.clipboard.writeText(targetArt.htmlSource);
+        } catch {
+            const textarea = document.createElement('textarea');
+            textarea.value = targetArt.htmlSource;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+        }
+
+        copyIcon.textContent = 'check';
+        copyLabel.textContent = 'Copied';
+        if (copyResetTimer) {
+            clearTimeout(copyResetTimer);
+        }
+        copyResetTimer = setTimeout(() => {
+            copyIcon.textContent = 'content_copy';
+            copyLabel.textContent = 'Copy Source';
+        }, 1600);
+    });
+}
+
+function updateCopyButtonState() {
+    if (!copyBtn || !maze || !player) return;
+    const targetArt = maze.getClosestArtwork(player.x, player.z);
+    copyBtn.disabled = !targetArt || !targetArt.htmlSource;
+}
 
 function setup() {
     createCanvas(windowWidth, windowHeight, WEBGL);
     player = new Player();
     maze = new Maze();
+    initCopyButton();
 }
 
 function draw() {
@@ -27,6 +135,7 @@ function draw() {
     maze.update(player.x, player.z);
     updateArt();
     maze.draw(player.topProgress);
+    updateCopyButtonState();
 
     if (animating) {
         push();

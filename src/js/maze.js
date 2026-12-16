@@ -44,6 +44,7 @@ export class Maze {
         this.active = [];   // cells that may still grow
         this.dormant = [];  // cells waiting for the player to come closer
         this.artworks = new Map();  // "x,z,dir" -> Artwork or null
+        this.placedArts = [];       // { art, x, z } for lookup
 
         this.initSpawnRoom();
     }
@@ -236,6 +237,7 @@ export class Maze {
         }
 
         noLights();
+        this.placedArts = [];
         for (const cell of this.cells.values()) {
             this.drawArt(cell);
         }
@@ -307,6 +309,23 @@ export class Maze {
         return this.artworks.get(key);
     }
 
+    getClosestArtwork(px, pz) {
+        let bestArt = null;
+        let bestDistSq = Infinity;
+
+        for (const item of this.placedArts) {
+            const dx = item.x - px;
+            const dz = item.z - pz;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestArt = item.art;
+            }
+        }
+
+        return bestArt;
+    }
+
     drawArt(cell) {
         for (const dir of DIR_NAMES) {
             if (cell.open[dir]) continue;
@@ -319,6 +338,7 @@ export class Maze {
             if (art === null) continue;
 
             const place = artPlacement(cell, dir);
+            this.placedArts.push({ art, x: place.x, z: place.z });
 
             // Treat the artwork and its source panel as one centered wall display.
             const gap = 14;
