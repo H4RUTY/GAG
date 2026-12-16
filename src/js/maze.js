@@ -11,6 +11,11 @@ const BRAID_CHANCE = 0.7;
 const ART_CHANCE = 0.7;
 const ART_CENTER_Y = 150;
 
+// 軽量化の設定(単位はマス数)
+const DRAW_RADIUS = 4;       // 床と壁を描く範囲
+const ART_LOAD_RADIUS = 2;   // 絵を作って表示する範囲
+const ART_KEEP_RADIUS = 3;   // これより遠い絵の画像は破棄する
+
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
     E: { dx: 1, dz: 0, opposite: 'W' },
@@ -69,6 +74,10 @@ export class Maze {
 
         this.artworks = new Map();
         this.placedArts = [];
+        this.loadedArts = new Map();  // Artwork -> cell
+
+        this.centerX = null;
+        this.centerZ = null;
 
         this.initSpawnRoom();
     }
@@ -133,7 +142,12 @@ export class Maze {
         const cx = Math.floor(playerX / CELL_SIZE);
         const cz = Math.floor(playerZ / CELL_SIZE);
 
-        this.wakeDormant(cx, cz);
+        // 休眠中のマスは、プレイヤーが別のマスに移ったときだけ調べる
+        if (cx !== this.centerX || cz !== this.centerZ) {
+            this.centerX = cx;
+            this.centerZ = cz;
+            this.wakeDormant(cx, cz);
+        }
 
         for (
             let i = 0;
@@ -141,6 +155,74 @@ export class Maze {
             i++
         ) {
             this.step(cx, cz);
+        }
+
+        this.updateArtResources();
+    }
+
+    cellsWithin(radius) {
+        const result = [];
+
+        for (let z = this.centerZ - radius; z <= this.centerZ + radius; z++) {
+            for (let x = this.centerX - radius; x <= this.centerX + radius; x++) {
+                const cell = this.cells.get(keyOf(x, z));
+
+                if (cell) result.push(cell);
+            }
+        }
+
+        return result;
+    }
+
+    // そのマスの壁に掛かっている絵の一覧
+    artsOn(cell) {
+        const result = [];
+
+        for (const dir of DIR_NAMES) {
+            if (cell.open[dir]) continue;
+
+            const nx = cell.x + DIRS[dir].dx;
+            const nz = cell.z + DIRS[dir].dz;
+
+            if (!this.cells.has(keyOf(nx, nz))) continue;
+
+            const art = this.artFor(cell, dir);
+
+            if (art !== null) result.push({ art, dir });
+        }
+
+        return result;
+    }
+
+    updateArtResources() {
+        // 遠くの絵を破棄する
+        for (const [art, cell] of this.loadedArts) {
+            const distance = Math.max(
+                Math.abs(cell.x - this.centerX),
+                Math.abs(cell.z - this.centerZ)
+            );
+
+            if (distance > ART_KEEP_RADIUS) {
+                art.unload();
+                this.loadedArts.delete(art);
+            }
+        }
+
+        // 近いマスから順に、1フレームにつき1枚だけ作る
+        const distanceSq = (cell) =>
+            (cell.x - this.centerX) ** 2 + (cell.z - this.centerZ) ** 2;
+
+        const nearby = this.cellsWithin(ART_LOAD_RADIUS)
+            .sort((a, b) => distanceSq(a) - distanceSq(b));
+
+        for (const cell of nearby) {
+            for (const { art } of this.artsOn(cell)) {
+                if (art.isLoaded) continue;
+
+                art.load();
+                this.loadedArts.set(art, cell);
+                return;
+            }
         }
     }
 
@@ -346,7 +428,12 @@ export class Maze {
     draw(topAmount = 0) {
         this.wallShade = 255 * (1 - topAmount);
 
-        for (const cell of this.cells.values()) {
+        // 鳥視点(最後の演出)のときだけ迷路全体を描く
+        const visible = topAmount > 0
+            ? this.cells.values()
+            : this.cellsWithin(DRAW_RADIUS);
+
+        for (const cell of visible) {
             this.drawFloor(cell);
             this.drawWalls(cell);
         }
@@ -355,8 +442,11 @@ export class Maze {
 
         this.placedArts = [];
 
-        for (const cell of this.cells.values()) {
-            this.drawArt(cell);
+        // 真上からは壁の絵が見えないので、途中から省略する
+        if (topAmount < 0.5) {
+            for (const cell of this.cellsWithin(ART_LOAD_RADIUS)) {
+                this.drawArt(cell);
+            }
         }
     }
 
@@ -503,20 +593,7 @@ export class Maze {
     }
 
     drawArt(cell) {
-        for (const dir of DIR_NAMES) {
-            if (cell.open[dir]) continue;
-
-            const nx = cell.x + DIRS[dir].dx;
-            const nz = cell.z + DIRS[dir].dz;
-
-            if (!this.cells.has(keyOf(nx, nz))) {
-                continue;
-            }
-
-            const art = this.artFor(cell, dir);
-
-            if (art === null) continue;
-
+        for (const { art, dir } of this.artsOn(cell)) {
             const place = artPlacement(cell, dir);
 
             this.placedArts.push({
@@ -525,6 +602,8 @@ export class Maze {
                 z: place.z,
                 rotY: place.rotY
             });
+
+            if (!art.isLoaded) continue;
 
             const gap = 14;
 
