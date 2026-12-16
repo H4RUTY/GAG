@@ -406,6 +406,10 @@ function makeTitle(number, config) {
 
 // ---------- standalone HTML source ----------
 
+// コピーされる HTML の画質設定(ゲーム内の描画には影響しない)
+const HQ_LONG_SIDE = 2400;  // キャンバスの長辺のピクセル数
+const HQ_DENSITY = 4;       // 縦横それぞれの点の密度の倍率(点の数は約2乗倍)
+
 function makeStandaloneHTML(config, title) {
     const serialized = JSON.stringify(config);
     const html = `<!DOCTYPE html>
@@ -421,8 +425,39 @@ function makeStandaloneHTML(config, title) {
         <script>
         (() => {
         const CONFIG = ${serialized};
-        function setup() { createCanvas(CONFIG.w, CONFIG.h); pixelDensity(1); background(255); noFill(); stroke(...CONFIG.ink, CONFIG.alpha); strokeWeight(CONFIG.weight); }
-        function draw() { noLoop(); const { x1, y1, x2, y2, step, n, jitterStd, w, h } = CONFIG; const pad = Math.min(w, h) * 0.04; const drawW = w - pad * 2; const drawH = h - pad * 2; const spanX = x2 - x1; const spanY = y2 - y1; for (let y = y1; y <= y2; y += step) { for (let x = x1; x <= x2; x += step) { let v = { x, y }; for (let k = 0; k < n; k++) { v = evalPattern(v, CONFIG.pattern); if (CONFIG.useModulo) v = applyModulo(v); v = clampVec(v); if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) break; const xx = pad + ((v.x + randomGaussian() * jitterStd - x1) / spanX) * drawW; const yy = pad + ((v.y + randomGaussian() * jitterStd - y1) / spanY) * drawH; if (Number.isFinite(xx) && Number.isFinite(yy)) point(xx, yy); } } } }
+        const LONG_SIDE = ${HQ_LONG_SIDE};
+        const DENSITY = ${HQ_DENSITY};
+        function setup() {
+            const scaleUp = LONG_SIDE / Math.max(CONFIG.w, CONFIG.h);
+            const cnv = createCanvas(Math.round(CONFIG.w * scaleUp), Math.round(CONFIG.h * scaleUp));
+            pixelDensity(1);
+            cnv.elt.style.width = 'min(90vw, ' + (80 * width / height) + 'vh)';
+            cnv.elt.style.height = 'auto';
+            background(255);
+            noLoop();
+        }
+        function draw() {
+            const { x1, y1, x2, y2, n, jitterStd, ink, alpha, weight } = CONFIG;
+            const step = CONFIG.step / DENSITY;
+            const pad = Math.min(width, height) * 0.04;
+            const scaleX = (width - pad * 2) / (x2 - x1);
+            const scaleY = (height - pad * 2) / (y2 - y1);
+            const dot = 0.886 * weight * (width / CONFIG.w) / DENSITY;
+            drawingContext.fillStyle = 'rgba(' + ink.join(',') + ',' + (alpha / 255) + ')';
+            for (let y = y1; y <= y2; y += step) {
+                for (let x = x1; x <= x2; x += step) {
+                    let v = { x, y };
+                    for (let k = 0; k < n; k++) {
+                        v = evalPattern(v, CONFIG.pattern);
+                        if (CONFIG.useModulo) v = applyModulo(v);
+                        v = clampVec(v);
+                        const xx = pad + (v.x + randomGaussian() * jitterStd - x1) * scaleX;
+                        const yy = pad + (v.y + randomGaussian() * jitterStd - y1) * scaleY;
+                        drawingContext.fillRect(xx - dot / 2, yy - dot / 2, dot, dot);
+                    }
+                }
+            }
+        }
         function evalPattern(v, node) { if (node.type === 'atomic') return atomic(v, node); if (node.type === 'binary') return clampVec(binary(node.op, evalPattern(v, node.left), evalPattern(v, node.right))); if (node.type === 'compose') return clampVec(evalPattern(clampVec(evalPattern(v, node.inner)), node.outer)); if (node.type === 'power') { let result = v; for (let i = 0; i < node.count; i++) result = clampVec(evalPattern(result, node.base)); return result; } return v; }
         function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * Math.cosh(sx), y: -f * Math.sin(sy) * Math.sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
         function binary(op, a, b) { if (op === '+') return { x: a.x + b.x, y: a.y + b.y }; if (op === '-') return { x: a.x - b.x, y: a.y - b.y }; if (op === '*') return { x: a.x * b.x, y: a.y * b.y }; const eps = 1e-3; return { x: a.x / (Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x), y: a.y / (Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y) }; }
