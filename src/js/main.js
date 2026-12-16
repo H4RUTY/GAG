@@ -100,7 +100,7 @@ function initCopyButton() {
 
     copyBtn.addEventListener('click', async () => {
         const targetArt = maze
-            ? maze.getArtworkInView(player.x, player.z, player.yaw)
+            ? maze.getClosestArtwork(player.x, player.z)
             : null;
 
         if (!targetArt || !targetArt.htmlSource) return;
@@ -141,11 +141,7 @@ function initCopyButton() {
 function updateCopyButtonState() {
     if (!copyBtn || !maze || !player) return;
 
-    const targetArt = maze.getArtworkInView(
-        player.x,
-        player.z,
-        player.yaw
-    );
+    const targetArt = maze.getClosestArtwork(player.x, player.z);
 
     copyBtn.disabled = !targetArt || !targetArt.htmlSource;
 }

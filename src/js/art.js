@@ -326,30 +326,109 @@ function makeFoldParams(pw, ph, queueLen = 0) {
     };
 }
 
+// ---------- title ----------
+//
+// 作品タイトルの形式:
+//     コンポジション No.<生成順の番号> ― <数式を翻訳した言葉>[ - リフレイン]
+//
+// (1) 関数 → 言葉
+//     sinusoidal   → 建造物
+//     hyperbolic   → 瞳
+//     pdj          → 風
+//     julia        → 月
+//     sech         → 驚き
+//
+// (2) 組み合わせ方 → 言葉のつなぎ方
+//     compose  A(B)  → "BごしのA"  (内側の B ごしに、外側の A を見る)
+//     binary   A+B   → "AとB"
+//     binary   A-B   → "BなきA"
+//     binary   A*B   → "AとBの交錯"
+//     binary   A/B   → "Bに溶けゆくA"
+//     power    A^k   → "A - 反復"
+//     atomic   A     → "A"
+//
+// (3) 補足ルール
+//     - compose / binary の2つの言葉が同じ場合は "Aの固執"
+//     - 入れ子が深い場合、内側の式は先頭の言葉だけを使う
+//     - modulo を使う絵は末尾に " - リフレイン"
+
+const TITLE_WORDS = {
+    sinusoidal: '建造物',
+    hyperbolic: '瞳',
+    pdj: '風',
+    julia: '月',
+    sech: '驚き',
+};
+
+const TITLE_OPERATORS = {
+    '+': (a, b) => `${a}と${b}`,
+    '-': (a, b) => `${b}なき${a}`,
+    '*': (a, b) => `${a}と${b}の交錯`,
+    '/': (a, b) => `${b}に溶けゆく${a}`,
+};
+
+let artworkCount = 0;  // 生成した順の作品番号
+
+// 式の先頭にある関数の言葉を返す
+function leadWord(spec) {
+    switch (spec.type) {
+        case 'binary':
+            return leadWord(spec.left);
+        case 'compose':
+            return leadWord(spec.outer);
+        case 'power':
+            return leadWord(spec.base);
+        default:
+            return TITLE_WORDS[spec.kind];
+    }
+}
+
+function translateSpec(spec) {
+    const join = (a, b, format) => (a === b ? `${a}の固執` : format(a, b));
+
+    switch (spec.type) {
+        case 'binary':
+            return join(leadWord(spec.left), leadWord(spec.right), TITLE_OPERATORS[spec.op]);
+        case 'compose':
+            return join(leadWord(spec.outer), leadWord(spec.inner), (a, b) => `${b}ごしの${a}`);
+        case 'power':
+            return `${leadWord(spec.base)} - 反復`;
+        default:
+            return TITLE_WORDS[spec.kind];
+    }
+}
+
+function makeTitle(number, config) {
+    const suffix = config.useModulo ? ' - リフレイン' : '';
+    return `コンポジション No.${number} ― ${translateSpec(config.pattern)}${suffix}`;
+}
+
 // ---------- standalone HTML source ----------
 
-function makeStandaloneHTML(config) {
+function makeStandaloneHTML(config, title) {
     const serialized = JSON.stringify(config);
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Generative Art</title>
-<script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
+<title>${title}</title>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
 </head>
 <body style="background-color: #fff; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center;">
 <script>
+(() => {
 const CONFIG = ${serialized};
-function cosh(x){return 0.5*(Math.exp(x)+Math.exp(-x));}
-function sinh(x){return 0.5*(Math.exp(x)-Math.exp(-x));}
 function setup() { createCanvas(CONFIG.w, CONFIG.h); pixelDensity(1); background(255); noFill(); stroke(...CONFIG.ink, CONFIG.alpha); strokeWeight(CONFIG.weight); }
 function draw() { noLoop(); const { x1, y1, x2, y2, step, n, jitterStd, w, h } = CONFIG; const pad = Math.min(w, h) * 0.04; const drawW = w - pad * 2; const drawH = h - pad * 2; const spanX = x2 - x1; const spanY = y2 - y1; for (let y = y1; y <= y2; y += step) { for (let x = x1; x <= x2; x += step) { let v = { x, y }; for (let k = 0; k < n; k++) { v = evalPattern(v, CONFIG.pattern); if (CONFIG.useModulo) v = applyModulo(v); v = clampVec(v); if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) break; const xx = pad + ((v.x + randomGaussian() * jitterStd - x1) / spanX) * drawW; const yy = pad + ((v.y + randomGaussian() * jitterStd - y1) / spanY) * drawH; if (Number.isFinite(xx) && Number.isFinite(yy)) point(xx, yy); } } } }
 function evalPattern(v, node) { if (node.type === 'atomic') return atomic(v, node); if (node.type === 'binary') return clampVec(binary(node.op, evalPattern(v, node.left), evalPattern(v, node.right))); if (node.type === 'compose') return clampVec(evalPattern(clampVec(evalPattern(v, node.inner)), node.outer)); if (node.type === 'power') { let result = v; for (let i = 0; i < node.count; i++) result = clampVec(evalPattern(result, node.base)); return result; } return v; }
-function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * cosh(sx), y: -f * Math.sin(sy) * sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
+function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * Math.cosh(sx), y: -f * Math.sin(sy) * Math.sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
 function binary(op, a, b) { if (op === '+') return { x: a.x + b.x, y: a.y + b.y }; if (op === '-') return { x: a.x - b.x, y: a.y - b.y }; if (op === '*') return { x: a.x * b.x, y: a.y * b.y }; const eps = 1e-3; return { x: a.x / (Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x), y: a.y / (Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y) }; }
 function clampVec(v, limit = 8) { if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return { x: 0, y: 0 }; const m = Math.hypot(v.x, v.y); return m > limit ? { x: v.x * limit / m, y: v.y * limit / m } : v; }
 function applyModulo(v) { const sx = CONFIG.x2 - CONFIG.x1; const sy = CONFIG.y2 - CONFIG.y1; let x = (v.x - CONFIG.x1) % sx; let y = (v.y - CONFIG.y1) % sy; if (x < 0) x += sx; if (y < 0) y += sy; return { x: x + CONFIG.x1, y: y + CONFIG.y1 }; }
+window.setup = setup;
+window.draw = draw;
+})();
 </script>
 </body>
 </html>`;
@@ -387,7 +466,7 @@ function wrapTextByChar(pg, text, maxWidth) {
     return lines.length > 0 ? lines : [''];
 }
 
-function makeCodePanel(source) {
+function makeCodePanel(source, title) {
     const charCount = source.length;
     // Adjust font size and panel dimensions based on character count.
     const lengthRatio = Math.min(1, Math.max(0, (charCount - 1200) / 3600));
@@ -424,7 +503,7 @@ function makeCodePanel(source) {
     pg.fill(25);
     pg.textFont('monospace');
     pg.textSize(18);
-    pg.text('SOURCE / GENERATIVE ART', padX, 34);
+    pg.text(title, padX, 34);
     pg.fill(110);
     pg.textSize(11);
     pg.text(`SOURCE (${charCount} CHARS)`, padX, 53);
@@ -519,8 +598,10 @@ export class Artwork {
 
         this.params = makeFoldParams(pw, ph, queue.length);
         this.source = this.params.source;
-        this.htmlSource = makeStandaloneHTML(this.params.config);
-        this.codePanel = makeCodePanel(this.htmlSource);
+        artworkCount += 1;
+        this.title = makeTitle(artworkCount, this.params.config);
+        this.htmlSource = makeStandaloneHTML(this.params.config, this.title);
+        this.codePanel = makeCodePanel(this.htmlSource, this.title);
 
         // Scale panel dimensions in world units based on character count & aspect ratio.
         const lenFactor = Math.min(1.45, Math.max(0.75, this.htmlSource.length / 2600));
