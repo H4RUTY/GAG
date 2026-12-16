@@ -11,6 +11,10 @@ const BRAID_CHANCE = 0.7;
 const ART_CHANCE = 0.7;
 const ART_CENTER_Y = 150;
 
+// 床のテクスチャ(パスは index.html からの相対指定)
+const FLOOR_IMAGE_PATH = 'img/concrete.jpg';
+const FLOOR_TILES = 4;       // 1マスに FLOOR_TILES × FLOOR_TILES 枚貼る
+
 // 軽量化の設定(単位はマス数)
 const DRAW_RADIUS = 4;       // 床と壁を描く範囲
 const ART_LOAD_RADIUS = 2;   // 絵を作って表示する範囲
@@ -78,6 +82,12 @@ export class Maze {
 
         this.centerX = null;
         this.centerZ = null;
+
+        // 読み込みが終わるまでは null(その間は無地の床を描く)
+        this.floorImage = null;
+        loadImage(FLOOR_IMAGE_PATH, (img) => {
+            this.floorImage = img;
+        });
 
         this.initSpawnRoom();
     }
@@ -430,11 +440,14 @@ export class Maze {
 
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
         const visible = topAmount > 0
-            ? this.cells.values()
+            ? [...this.cells.values()]
             : this.cellsWithin(DRAW_RADIUS);
 
+        this.drawFloors(visible);
+
+        fill(this.wallShade);
+
         for (const cell of visible) {
-            this.drawFloor(cell);
             this.drawWalls(cell);
         }
 
@@ -450,22 +463,42 @@ export class Maze {
         }
     }
 
-    drawFloor(cell) {
-        const isLight = Math.abs(cell.x + cell.z) % 2 === 0;
-
-        fill(isLight ? 255 : 235);
-
+    // すべての床を1回の描画にまとめる
+    drawFloors(cells) {
         push();
 
-        translate(
-            (cell.x + 0.5) * CELL_SIZE,
-            0,
-            (cell.z + 0.5) * CELL_SIZE
-        );
+        if (this.floorImage) {
+            textureMode(NORMAL);     // UV を「画像何枚分か」で指定する
+            textureWrap(REPEAT);     // 1 を超えた分は画像を繰り返す
+            texture(this.floorImage);
+        } else {
+            fill(220);
+        }
 
-        rotateX(HALF_PI);
-        plane(CELL_SIZE, CELL_SIZE);
+        beginShape(TRIANGLES);
+        normal(0, -1, 0);
 
+        for (const cell of cells) {
+            const x0 = cell.x * CELL_SIZE;
+            const z0 = cell.z * CELL_SIZE;
+            const x1 = x0 + CELL_SIZE;
+            const z1 = z0 + CELL_SIZE;
+            const n = FLOOR_TILES;
+
+            // 三角形2枚で正方形1マス
+            vertex(x0, 0, z0, 0, 0);
+            vertex(x1, 0, z0, n, 0);
+            vertex(x1, 0, z1, n, n);
+
+            vertex(x0, 0, z0, 0, 0);
+            vertex(x1, 0, z1, n, n);
+            vertex(x0, 0, z1, 0, n);
+        }
+
+        endShape();
+
+        // 絵のテクスチャに影響しないように元へ戻す
+        textureWrap(CLAMP);
         pop();
     }
 

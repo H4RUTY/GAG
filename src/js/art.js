@@ -416,7 +416,7 @@ function makeStandaloneHTML(config, title) {
         <title>${title}</title>
         <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
-        <body style="background-color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+        <body style="background-color: #000; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace;">
         <p>${title}</p>
         <script>
         (() => {
