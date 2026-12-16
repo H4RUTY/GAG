@@ -78,7 +78,7 @@ export class Maze {
 
         this.artworks = new Map();
         this.placedArts = [];
-        this.loadedArts = new Map();  // Artwork -> cell
+        this.loadedArts = new Map();  // Artwork -> { cell, x, z }
 
         this.centerX = null;
         this.centerZ = null;
@@ -167,7 +167,7 @@ export class Maze {
             this.step(cx, cz);
         }
 
-        this.updateArtResources();
+        this.updateArtResources(playerX, playerZ);
     }
 
     cellsWithin(radius) {
@@ -204,9 +204,12 @@ export class Maze {
         return result;
     }
 
-    updateArtResources() {
+    updateArtResources(playerX, playerZ) {
         // 遠くの絵を破棄する
-        for (const [art, cell] of this.loadedArts) {
+        for (const [art, { cell, x, z }] of this.loadedArts) {
+            // 描く順番を決めるための距離
+            art.priority = Math.hypot(x - playerX, z - playerZ);
+
             const distance = Math.max(
                 Math.abs(cell.x - this.centerX),
                 Math.abs(cell.z - this.centerZ)
@@ -226,11 +229,14 @@ export class Maze {
             .sort((a, b) => distanceSq(a) - distanceSq(b));
 
         for (const cell of nearby) {
-            for (const { art } of this.artsOn(cell)) {
+            for (const { art, dir } of this.artsOn(cell)) {
                 if (art.isLoaded) continue;
 
+                const { x, z } = artPlacement(cell, dir);
+
+                art.priority = Math.hypot(x - playerX, z - playerZ);
                 art.load();
-                this.loadedArts.set(art, cell);
+                this.loadedArts.set(art, { cell, x, z });
                 return;
             }
         }

@@ -19,14 +19,6 @@ function gaussian() {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
-function cosh(x) {
-    return 0.5 * (Math.exp(x) + Math.exp(-x));
-}
-
-function sinh(x) {
-    return 0.5 * (Math.exp(x) - Math.exp(-x));
-}
-
 function clampVec(v, limit = 8) {
     if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
         return { x: 0, y: 0 };
@@ -78,14 +70,14 @@ function julia(v, amount, phase = 0) {
 function sech(v, weight) {
     const sx = Math.min(20, Math.max(-20, v.x));
     const sy = Math.min(20, Math.max(-20, v.y));
-    let d = Math.cos(2.0 * sy) + cosh(2.0 * sx);
+    let d = Math.cos(2.0 * sy) + Math.cosh(2.0 * sx);
     if (!Number.isFinite(d) || Math.abs(d) < 1.0e-6) {
         d = 1.0e-6;
     }
     const factor = (weight * 2.0) / d;
     return {
-        x: factor * Math.cos(sy) * cosh(sx),
-        y: -factor * Math.sin(sy) * sinh(sx),
+        x: factor * Math.cos(sy) * Math.cosh(sx),
+        y: -factor * Math.sin(sy) * Math.sinh(sx),
     };
 }
 
@@ -575,9 +567,10 @@ function* drawFolds(pg, p) {
     const drawW = w - pad * 2;
     const drawH = h - pad * 2;
 
-    pg.stroke(ink[0], ink[1], ink[2], alpha);
-    pg.strokeWeight(weight);
-    pg.noFill();
+    // pg.point() は点数が多いと遅いので、Canvas に直接描く
+    const context = pg.drawingContext;
+    const dot = 0.886 * weight;  // 直径 weight の丸とほぼ同じ面積の正方形
+    context.fillStyle = `rgba(${ink.join(',')},${alpha / 255})`;
 
     let rowCount = 0;
 
@@ -597,7 +590,7 @@ function* drawFolds(pg, p) {
                 const yy = pad + ((v.y + jy - y1) / spanY) * drawH;
 
                 if (Number.isFinite(xx) && Number.isFinite(yy)) {
-                    pg.point(xx, yy);
+                    context.fillRect(xx - dot / 2, yy - dot / 2, dot, dot);
                 }
             }
         }
@@ -642,6 +635,7 @@ export class Artwork {
         this.image = null;
         this.codePanel = null;
         this.generator = null;
+        this.priority = 0;  // 小さいほど先に描く(プレイヤーからの距離)
     }
 
     get isLoaded() {
@@ -707,12 +701,19 @@ export function updateArt(budgetMs = 8) {
     const start = performance.now();
 
     while (queue.length > 0) {
-        const art = queue[0];
+        // 順番待ちの中で、いちばん近い絵から描く
+        let index = 0;
+
+        for (let i = 1; i < queue.length; i++) {
+            if (queue[i].priority < queue[index].priority) index = i;
+        }
+
+        const art = queue[index];
         const res = art.generator.next();
 
         if (res.done) {
             art.finish();
-            queue.shift();
+            queue.splice(index, 1);
         }
 
         if (performance.now() - start >= budgetMs) {
