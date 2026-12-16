@@ -2,7 +2,7 @@ import { Player } from './player.js';
 import { Maze } from './maze.js';
 import { updateArt } from './art.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=content_copy,check';
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=check,content_copy,search';
 
 let player;
 let maze;
@@ -10,6 +10,8 @@ let copyBtn;
 let copyIcon;
 let copyLabel;
 let copyResetTimer = null;
+let detailBtn;
+let detailModal;
 
 function ensureStylesheet(id, href) {
     if (!document.getElementById(id)) {
@@ -28,11 +30,17 @@ function initCopyButton() {
         const style = document.createElement('style');
         style.id = 'copy-source-button-style';
         style.textContent = `
-            #copy-source-btn {
+            #source-actions {
                 position: fixed;
                 top: 16px;
                 right: 16px;
                 z-index: 1000;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            #source-actions button {
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
@@ -49,20 +57,20 @@ function initCopyButton() {
                 transition: background-color 0.15s ease, transform 0.1s ease;
             }
 
-            #copy-source-btn:hover:not(:disabled) {
+            #source-actions button:hover:not(:disabled) {
                 background: #ffffff;
             }
 
-            #copy-source-btn:active:not(:disabled) {
+            #source-actions button:active:not(:disabled) {
                 transform: scale(0.97);
             }
 
-            #copy-source-btn:disabled {
+            #source-actions button:disabled {
                 opacity: 0.45;
                 cursor: not-allowed;
             }
 
-            #copy-source-btn .material-symbols-outlined {
+            #source-actions button .material-symbols-outlined {
                 font-family: 'Material Symbols Outlined';
                 font-weight: normal;
                 font-style: normal;
@@ -75,6 +83,37 @@ function initCopyButton() {
                 word-wrap: normal;
                 direction: ltr;
                 -webkit-font-smoothing: antialiased;
+            }
+
+            #detail-modal {
+                position: fixed;
+                inset: 0;
+                z-index: 2000;
+                background: #000;
+            }
+
+            #detail-modal[hidden] {
+                display: none;
+            }
+
+            #detail-modal iframe {
+                width: 100%;
+                height: 100%;
+                border: 0;
+            }
+
+            #detail-close-btn {
+                position: absolute;
+                top: 16px;
+                right: 16px;
+                padding: 8px 14px;
+                border: 1px solid #fff;
+                border-radius: 8px;
+                background: #000;
+                color: #fff;
+                font-family: monospace;
+                font-size: 12px;
+                cursor: pointer;
             }
         `;
 
@@ -92,11 +131,19 @@ function initCopyButton() {
     copyIcon.textContent = 'content_copy';
 
     copyLabel = document.createElement('span');
-    copyLabel.textContent = 'Copy Source Nearby';
+    copyLabel.textContent = 'Copy Source';
 
     copyBtn.appendChild(copyIcon);
     copyBtn.appendChild(copyLabel);
-    document.body.appendChild(copyBtn);
+    const actions = document.createElement('div');
+    actions.id = 'source-actions';
+    actions.appendChild(copyBtn);
+    document.body.appendChild(actions);
+
+    // ボタンを押したときに視点ドラッグが始まらないようにする
+    actions.addEventListener('mousedown', (e) => e.stopPropagation());
+
+    initDetailView(actions);
 
     copyBtn.addEventListener('click', async () => {
         const targetArt = maze
@@ -133,9 +180,90 @@ function initCopyButton() {
 
         copyResetTimer = setTimeout(() => {
             copyIcon.textContent = 'content_copy';
-            copyLabel.textContent = 'Copy Source Nearby';
+            copyLabel.textContent = 'Copy Source';
         }, 1600);
     });
+}
+
+function initDetailView(actions) {
+    detailBtn = document.createElement('button');
+    detailBtn.type = 'button';
+    detailBtn.title = 'View the artwork in high resolution';
+
+    const icon = document.createElement('span');
+    icon.className = 'material-symbols-outlined';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = 'search';
+
+    const label = document.createElement('span');
+    label.textContent = 'View in Detail';
+
+    detailBtn.append(icon, label);
+    actions.appendChild(detailBtn);
+    detailBtn.addEventListener('click', openDetailView);
+
+    detailModal = document.createElement('div');
+    detailModal.id = 'detail-modal';
+    detailModal.hidden = true;
+    detailModal.addEventListener('mousedown', (e) => e.stopPropagation());
+    document.body.appendChild(detailModal);
+
+    // モーダル表示中は、キー操作をゲームに渡さない
+    window.addEventListener('keydown', (e) => {
+        if (detailModal.hidden) return;
+
+        e.stopPropagation();
+
+        if (e.code === 'Escape') closeDetailView();
+    }, true);
+
+    // iframe 内で Esc が押された場合
+    window.addEventListener('message', (e) => {
+        const frame = detailModal.querySelector('iframe');
+
+        if (frame && e.source === frame.contentWindow && e.data === 'close-detail') {
+            closeDetailView();
+        }
+    });
+}
+
+function openDetailView() {
+    const targetArt = maze.getClosestArtwork(player.x, player.z);
+
+    if (!targetArt || !targetArt.htmlSource) return;
+
+    // 表示用にだけ、余白の調整と Esc キーの通知を追加する
+    const extra =
+        '<style>body { margin: 0; overflow: hidden; }</style>' +
+        '<script>addEventListener("keydown", (e) => {' +
+        'if (e.code === "Escape") parent.postMessage("close-detail", "*");' +
+        '});<\/script>';
+
+    const frame = document.createElement('iframe');
+    frame.title = targetArt.title;
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.srcdoc = targetArt.htmlSource.replace('</head>', `${extra}</head>`);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.id = 'detail-close-btn';
+    closeBtn.type = 'button';
+    closeBtn.textContent = 'Close (Esc)';
+    closeBtn.addEventListener('click', closeDetailView);
+
+    detailModal.replaceChildren(frame, closeBtn);
+    detailModal.hidden = false;
+    closeBtn.focus();
+
+    // 押しっぱなしの操作を解除し、表示中はゲームの描画を止める
+    player.keys.clear();
+    player.dragging = false;
+    noLoop();
+}
+
+function closeDetailView() {
+    detailModal.replaceChildren();
+    detailModal.hidden = true;
+    loop();
 }
 
 function updateCopyButtonState() {
@@ -144,6 +272,7 @@ function updateCopyButtonState() {
     const targetArt = maze.getClosestArtwork(player.x, player.z);
 
     copyBtn.disabled = !targetArt || !targetArt.htmlSource;
+    detailBtn.disabled = copyBtn.disabled;
 }
 
 function setup() {
