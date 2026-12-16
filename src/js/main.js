@@ -48,16 +48,20 @@ function initCopyButton() {
                 backdrop-filter: blur(6px);
                 transition: background-color 0.15s ease, transform 0.1s ease;
             }
+
             #copy-source-btn:hover:not(:disabled) {
                 background: #ffffff;
             }
+
             #copy-source-btn:active:not(:disabled) {
                 transform: scale(0.97);
             }
+
             #copy-source-btn:disabled {
                 opacity: 0.45;
                 cursor: not-allowed;
             }
+
             #copy-source-btn .material-symbols-outlined {
                 font-family: 'Material Symbols Outlined';
                 font-weight: normal;
@@ -73,6 +77,7 @@ function initCopyButton() {
                 -webkit-font-smoothing: antialiased;
             }
         `;
+
         document.head.appendChild(style);
     }
 
@@ -87,14 +92,17 @@ function initCopyButton() {
     copyIcon.textContent = 'content_copy';
 
     copyLabel = document.createElement('span');
-    copyLabel.textContent = 'Copy Source';
+    copyLabel.textContent = 'Copy Source Nearby';
 
     copyBtn.appendChild(copyIcon);
     copyBtn.appendChild(copyLabel);
     document.body.appendChild(copyBtn);
 
     copyBtn.addEventListener('click', async () => {
-        const targetArt = maze ? maze.getClosestArtwork(player.x, player.z) : null;
+        const targetArt = maze
+            ? maze.getArtworkInView(player.x, player.z, player.yaw)
+            : null;
+
         if (!targetArt || !targetArt.htmlSource) return;
 
         try {
@@ -104,35 +112,50 @@ function initCopyButton() {
             textarea.value = targetArt.htmlSource;
             textarea.style.position = 'fixed';
             textarea.style.opacity = '0';
+
             document.body.appendChild(textarea);
             textarea.select();
             document.execCommand('copy');
             document.body.removeChild(textarea);
         }
 
-        ensureStylesheet('material-symbols-outlined-font', MATERIAL_ICONS_FONT_URL);
+        ensureStylesheet(
+            'material-symbols-outlined-font',
+            MATERIAL_ICONS_FONT_URL
+        );
+
         copyIcon.textContent = 'check';
         copyLabel.textContent = 'Copied';
+
         if (copyResetTimer) {
             clearTimeout(copyResetTimer);
         }
+
         copyResetTimer = setTimeout(() => {
             copyIcon.textContent = 'content_copy';
-            copyLabel.textContent = 'Copy Source';
+            copyLabel.textContent = 'Copy Source Nearby';
         }, 1600);
     });
 }
 
 function updateCopyButtonState() {
     if (!copyBtn || !maze || !player) return;
-    const targetArt = maze.getClosestArtwork(player.x, player.z);
+
+    const targetArt = maze.getArtworkInView(
+        player.x,
+        player.z,
+        player.yaw
+    );
+
     copyBtn.disabled = !targetArt || !targetArt.htmlSource;
 }
 
 function setup() {
     createCanvas(windowWidth, windowHeight, WEBGL);
+
     player = new Player();
     maze = new Maze();
+
     initCopyButton();
 }
 
@@ -143,15 +166,25 @@ function draw() {
     ambientLight(160);
     directionalLight(255, 255, 255, -0.3, 1, -0.5);
 
-    const colliders = maze.getWallCollidersAround(player.x, player.z);
+    const colliders = maze.getWallCollidersAround(
+        player.x,
+        player.z
+    );
+
     player.update(deltaTime / 1000, colliders);
 
     const animating = player.topProgress > 0;
-    player.applyCamera(animating ? maze.getBounds() : null);
+
+    player.applyCamera(
+        animating ? maze.getBounds() : null
+    );
 
     maze.update(player.x, player.z);
+
     updateArt();
+
     maze.draw(player.topProgress);
+
     updateCopyButtonState();
 
     if (animating) {

@@ -1,4 +1,4 @@
-import { CELL_SIZE } from './maze.js';
+    import { CELL_SIZE } from './maze.js';
 
 const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
 const MOVE_SPEED = 500;          // units per second
@@ -28,28 +28,31 @@ export class Player {
         this.spawnSpinActive = true;
 
         window.addEventListener('keydown', (e) => {
+            if (this.spawnSpinActive) return;
             this.keys.add(e.code);
             if (e.code === 'KeyT' && !e.repeat) {
                 this.topView = !this.topView;
-                if (this.topView) {
-                    this.spawnSpinActive = false;
-                }
-            }
-            if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
-                this.spawnSpinActive = false;
             }
         });
 
-        window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+        window.addEventListener('keyup', (e) => {
+            if (this.spawnSpinActive) {
+                this.keys.delete(e.code);
+                return;
+            }
+            this.keys.delete(e.code);
+        });
 
         this.dragging = false;
 
         window.addEventListener('mousedown', () => {
+            if (this.spawnSpinActive) return;
             this.dragging = true;
         });
         window.addEventListener('mouseup', () => { this.dragging = false; });
 
         document.addEventListener('mousemove', (e) => {
+            if (this.spawnSpinActive) return;
             if (!this.dragging) return;
             this.yaw -= e.movementX * MOUSE_SENSITIVITY;
             this.pitch -= e.movementY * MOUSE_SENSITIVITY;
@@ -70,6 +73,7 @@ export class Player {
         if (rawT >= 1) {
             this.spawnSpinActive = false;
             this.yaw = this.baseYaw;
+            this.pitch = 0;
         }
     }
 
@@ -109,16 +113,21 @@ export class Player {
     update(dt, colliders = []) {
         dt = Math.min(dt, 0.1);  // avoid a huge jump after a tab switch
 
+        if (this.spawnSpinActive) {
+            this.keys.clear();
+            this.dragging = false;
+            this.topView = false;
+            this.updateSpawnSpin(dt);
+            this.resolveCollisions(colliders);
+            return;
+        }
+
         const target = this.topView ? 1 : 0;
         const step = dt / TOP_DURATION;
         if (this.topProgress < target) {
             this.topProgress = Math.min(target, this.topProgress + step);
         } else if (this.topProgress > target) {
             this.topProgress = Math.max(target, this.topProgress - step);
-        }
-
-        if (!this.topView && this.topProgress === 0) {
-            this.updateSpawnSpin(dt);
         }
 
         // Movement is horizontal only, so pitch is ignored here.
