@@ -322,14 +322,15 @@ export class Maze {
 
             // Treat the artwork and its source panel as one centered wall display.
             const gap = 14;
-            const panelW = art.h * 0.78;
-            const panelH = art.h * 0.78;
+            const panelW = art.panelW ?? art.h * 0.78;
+            const panelH = art.panelH ?? art.h * 0.78;
             const groupW = art.w + gap + panelW;
             const fitScale = Math.min(1, (CELL_SIZE - 36) / groupW);
             const artW = art.w * fitScale;
             const artH = art.h * fitScale;
             const scaledGap = gap * fitScale;
             const scaledPanelW = panelW * fitScale;
+            const scaledPanelH = panelH * fitScale;
             const leftEdge = -groupW * fitScale / 2;
 
             push();
@@ -347,7 +348,7 @@ export class Maze {
             push();
             translate(leftEdge + artW + scaledGap + scaledPanelW / 2, 0, 0.5);
             texture(art.codePanel);
-            plane(scaledPanelW, panelH * fitScale);
+            plane(scaledPanelW, scaledPanelH);
             pop();
             pop();
         }

@@ -1,4 +1,4 @@
-const PX_PER_UNIT = 3.0;  // texture pixels per world unit
+const PX_PER_UNIT = 2.0;  // texture pixels per world unit
 const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
@@ -344,7 +344,7 @@ const CONFIG = ${serialized};
 function setup() { createCanvas(CONFIG.w, CONFIG.h); pixelDensity(1); background(250); noFill(); stroke(...CONFIG.ink, CONFIG.alpha); strokeWeight(CONFIG.weight); }
 function draw() { noLoop(); const { x1, y1, x2, y2, step, n, jitterStd, w, h } = CONFIG; const pad = Math.min(w, h) * 0.04; const drawW = w - pad * 2; const drawH = h - pad * 2; const spanX = x2 - x1; const spanY = y2 - y1; for (let y = y1; y <= y2; y += step) { for (let x = x1; x <= x2; x += step) { let v = { x, y }; for (let k = 0; k < n; k++) { v = evalPattern(v, CONFIG.pattern); if (CONFIG.useModulo) v = applyModulo(v); v = clampVec(v); if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) break; const xx = pad + ((v.x + randomGaussian() * jitterStd - x1) / spanX) * drawW; const yy = pad + ((v.y + randomGaussian() * jitterStd - y1) / spanY) * drawH; if (Number.isFinite(xx) && Number.isFinite(yy)) point(xx, yy); } } } }
 function evalPattern(v, node) { if (node.type === 'atomic') return atomic(v, node); if (node.type === 'binary') return clampVec(binary(node.op, evalPattern(v, node.left), evalPattern(v, node.right))); if (node.type === 'compose') return clampVec(evalPattern(clampVec(evalPattern(v, node.inner)), node.outer)); if (node.type === 'power') { let result = v; for (let i = 0; i < node.count; i++) result = clampVec(evalPattern(result, node.base)); return result; } return v; }
-function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * Math.cosh(sx), y: -f * Math.sin(sy) * Math.sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
+function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * cosh(sx), y: -f * Math.sin(sy) * sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
 function binary(op, a, b) { if (op === '+') return { x: a.x + b.x, y: a.y + b.y }; if (op === '-') return { x: a.x - b.x, y: a.y - b.y }; if (op === '*') return { x: a.x * b.x, y: a.y * b.y }; const eps = 1e-3; return { x: a.x / (Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x), y: a.y / (Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y) }; }
 function clampVec(v, limit = 8) { if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return { x: 0, y: 0 }; const m = Math.hypot(v.x, v.y); return m > limit ? { x: v.x * limit / m, y: v.y * limit / m } : v; }
 function applyModulo(v) { const sx = CONFIG.x2 - CONFIG.x1; const sy = CONFIG.y2 - CONFIG.y1; let x = (v.x - CONFIG.x1) % sx; let y = (v.y - CONFIG.y1) % sy; if (x < 0) x += sx; if (y < 0) y += sy; return { x: x + CONFIG.x1, y: y + CONFIG.y1 }; }
@@ -357,9 +357,64 @@ function applyModulo(v) { const sx = CONFIG.x2 - CONFIG.x1; const sy = CONFIG.y2
     return html.replace(/\s+/g, ' ').trim();
 }
 
+function wrapTextByChar(pg, text, maxWidth) {
+    const paragraphs = text.split('\n');
+    const lines = [];
+    const safeWidth = Math.max(20, maxWidth - 2);
+
+    for (const para of paragraphs) {
+        if (para.length === 0) {
+            lines.push('');
+            continue;
+        }
+        let line = '';
+        for (const ch of para) {
+            const candidate = line + ch;
+            if (line.length === 0 || pg.textWidth(candidate) <= safeWidth) {
+                line = candidate;
+            } else {
+                lines.push(line);
+                line = ch;
+            }
+        }
+        if (line.length > 0) {
+            lines.push(line);
+        }
+    }
+
+    return lines.length > 0 ? lines : [''];
+}
+
 function makeCodePanel(source) {
-    const panelWidth = 720;
-    const panelHeight = 720;
+    const charCount = source.length;
+    // Adjust font size and panel dimensions based on character count.
+    const lengthRatio = Math.min(1, Math.max(0, (charCount - 1200) / 3600));
+    const codeFontSize = Number((12.5 - lengthRatio * 1.5).toFixed(1));
+    const codeLeading = Number((codeFontSize * 1.32).toFixed(1));
+    const padX = 24;
+    const headerBottomY = 64;
+    const codeTopY = 78;
+    const bottomMargin = 24;
+
+    const panelWidth = Math.round(740 + lengthRatio * 340);
+    const innerWidth = panelWidth - padX * 2;
+
+    const measurePg = createGraphics(panelWidth, 200);
+    measurePg.pixelDensity(1);
+    measurePg.textFont('monospace');
+    measurePg.textSize(codeFontSize);
+    measurePg.textLeading(codeLeading);
+
+    const wrappedLines = wrapTextByChar(measurePg, source, innerWidth);
+    measurePg.remove();
+
+    const lineCount = wrappedLines.length;
+    const neededTextHeight = lineCount * codeLeading + codeFontSize * 0.5;
+    const panelHeight = Math.max(
+        520,
+        Math.ceil(codeTopY + neededTextHeight + bottomMargin)
+    );
+
     const pg = createGraphics(panelWidth, panelHeight);
     pg.pixelDensity(1);
     pg.background(247, 246, 242);
@@ -367,18 +422,26 @@ function makeCodePanel(source) {
     pg.fill(25);
     pg.textFont('monospace');
     pg.textSize(18);
-    pg.text('SOURCE / GENERATIVE ART', 24, 34);
+    pg.text('SOURCE / GENERATIVE ART', padX, 34);
     pg.fill(110);
     pg.textSize(11);
-    pg.text('HTML  •  P5.JS  •  RUNNABLE SOURCE', 24, 53);
+    pg.text(`HTML  •  P5.JS  •  RUNNABLE SOURCE (${charCount} CHARS)`, padX, 53);
     pg.stroke(190);
-    pg.line(24, 64, panelWidth - 24, 64);
+    pg.line(padX, headerBottomY, panelWidth - padX, headerBottomY);
     pg.noStroke();
     pg.fill(35);
-    pg.textSize(7.5);
-    pg.textLeading(8.2);
-    pg.textWrap(WORD);
-    pg.text(source, 24, 76, panelWidth - 48, panelHeight - 92);
+    pg.textSize(codeFontSize);
+    pg.textLeading(codeLeading);
+
+    if (typeof pg.textWrap === 'function' && typeof CHAR !== 'undefined') {
+        pg.textWrap(CHAR);
+        pg.text(source, padX, codeTopY, innerWidth, panelHeight - codeTopY - bottomMargin + 12);
+    } else {
+        for (let i = 0; i < wrappedLines.length; i++) {
+            pg.text(wrappedLines[i], padX, codeTopY + i * codeLeading);
+        }
+    }
+
     return pg;
 }
 
@@ -456,6 +519,13 @@ export class Artwork {
         this.source = this.params.source;
         this.htmlSource = makeStandaloneHTML(this.params.config);
         this.codePanel = makeCodePanel(this.htmlSource);
+
+        // Scale panel dimensions in world units based on character count & aspect ratio.
+        const lenFactor = Math.min(1.45, Math.max(0.75, this.htmlSource.length / 2600));
+        const panelAspect = this.codePanel.width / this.codePanel.height;
+        const basePanelH = this.h * 0.78 * lenFactor;
+        this.panelH = basePanelH;
+        this.panelW = basePanelH * panelAspect;
 
         this.pg = createGraphics(pw, ph);
         this.pg.pixelDensity(1);
