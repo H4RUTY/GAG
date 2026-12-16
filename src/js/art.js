@@ -145,6 +145,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
                 name: 'julia',
                 cost: 1.2,
                 fn: (v) => julia(v, amount, phase),
+                spec: { type: 'atomic', kind, amount, phase },
             };
 
         case 'sinusoidal':
@@ -152,6 +153,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
                 name: 'sinusoidal',
                 cost: 1.0,
                 fn: (v) => sinusoidal(v, amount),
+                spec: { type: 'atomic', kind, amount },
             };
 
         case 'hyperbolic':
@@ -159,6 +161,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
                 name: 'hyperbolic',
                 cost: 1.2,
                 fn: (v) => hyperbolic(v, amount),
+                spec: { type: 'atomic', kind, amount },
             };
 
         case 'pdj':
@@ -166,6 +169,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
                 name: 'pdj',
                 cost: 1.1,
                 fn: (v) => pdj(v, amount, pdjParams),
+                spec: { type: 'atomic', kind, amount, params: pdjParams },
             };
 
         case 'sech':
@@ -174,6 +178,7 @@ function createAtomicVariation(forcedKind = null, amountScale = 1.0) {
                 name: 'sech',
                 cost: 1.5,
                 fn: (v) => sech(v, amount),
+                spec: { type: 'atomic', kind: 'sech', amount },
             };
     }
 }
@@ -211,6 +216,7 @@ function buildVariationNode(depth) {
             name: `(${left.name} ${op} ${right.name})`,
             cost: left.cost + right.cost,
             fn: (v) => clampVec(applyBinaryOp(op, left.fn(v), right.fn(v))),
+            spec: { type: 'binary', op, left: left.spec, right: right.spec },
         };
     }
 
@@ -221,6 +227,7 @@ function buildVariationNode(depth) {
             name: `${outer.name}(${inner.name})`,
             cost: outer.cost + inner.cost,
             fn: (v) => clampVec(outer.fn(clampVec(inner.fn(v)))),
+            spec: { type: 'compose', outer: outer.spec, inner: inner.spec },
         };
     }
 
@@ -236,6 +243,7 @@ function buildVariationNode(depth) {
             }
             return cur;
         },
+        spec: { type: 'power', base: base.spec, count: k },
     };
 }
 
@@ -260,6 +268,8 @@ function buildPattern() {
         evalStep,
         cost: Math.max(1, expr.cost),
         label: `${expr.name}${modDesc}`,
+        spec: expr.spec,
+        useModulo,
     };
 }
 
@@ -307,8 +317,69 @@ function makeFoldParams(pw, ph, queueLen = 0) {
         alpha,
         weight,
         evalStep: pattern.evalStep,
+        config: {
+            w: pw, h: ph, x1, y1, x2, y2, step, n, jitterStd,
+            alpha, weight, ink: INK, pattern: pattern.spec,
+            useModulo: pattern.useModulo,
+        },
         source: `n=${n} (x${loadScale.toFixed(1)}) | ${pattern.label}`,
     };
+}
+
+// ---------- standalone HTML source ----------
+
+function makeStandaloneHTML(config) {
+    const serialized = JSON.stringify(config);
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generative Art</title>
+<script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
+</head>
+<body>
+<script>
+const CONFIG = ${serialized};
+function setup() { createCanvas(CONFIG.w, CONFIG.h); pixelDensity(1); background(250); noFill(); stroke(...CONFIG.ink, CONFIG.alpha); strokeWeight(CONFIG.weight); }
+function draw() { noLoop(); const { x1, y1, x2, y2, step, n, jitterStd, w, h } = CONFIG; const pad = Math.min(w, h) * 0.04; const drawW = w - pad * 2; const drawH = h - pad * 2; const spanX = x2 - x1; const spanY = y2 - y1; for (let y = y1; y <= y2; y += step) { for (let x = x1; x <= x2; x += step) { let v = { x, y }; for (let k = 0; k < n; k++) { v = evalPattern(v, CONFIG.pattern); if (CONFIG.useModulo) v = applyModulo(v); v = clampVec(v); if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) break; const xx = pad + ((v.x + randomGaussian() * jitterStd - x1) / spanX) * drawW; const yy = pad + ((v.y + randomGaussian() * jitterStd - y1) / spanY) * drawH; if (Number.isFinite(xx) && Number.isFinite(yy)) point(xx, yy); } } } }
+function evalPattern(v, node) { if (node.type === 'atomic') return atomic(v, node); if (node.type === 'binary') return clampVec(binary(node.op, evalPattern(v, node.left), evalPattern(v, node.right))); if (node.type === 'compose') return clampVec(evalPattern(clampVec(evalPattern(v, node.inner)), node.outer)); if (node.type === 'power') { let result = v; for (let i = 0; i < node.count; i++) result = clampVec(evalPattern(result, node.base)); return result; } return v; }
+function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * Math.cosh(sx), y: -f * Math.sin(sy) * Math.sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
+function binary(op, a, b) { if (op === '+') return { x: a.x + b.x, y: a.y + b.y }; if (op === '-') return { x: a.x - b.x, y: a.y - b.y }; if (op === '*') return { x: a.x * b.x, y: a.y * b.y }; const eps = 1e-3; return { x: a.x / (Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x), y: a.y / (Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y) }; }
+function clampVec(v, limit = 8) { if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return { x: 0, y: 0 }; const m = Math.hypot(v.x, v.y); return m > limit ? { x: v.x * limit / m, y: v.y * limit / m } : v; }
+function applyModulo(v) { const sx = CONFIG.x2 - CONFIG.x1; const sy = CONFIG.y2 - CONFIG.y1; let x = (v.x - CONFIG.x1) % sx; let y = (v.y - CONFIG.y1) % sy; if (x < 0) x += sx; if (y < 0) y += sy; return { x: x + CONFIG.x1, y: y + CONFIG.y1 }; }
+</script>
+</body>
+</html>`;
+
+    // Keep the HTML as one continuous line; whitespace inside the document is
+    // reduced to a single space so the displayed source is compact and readable.
+    return html.replace(/\s+/g, ' ').trim();
+}
+
+function makeCodePanel(source) {
+    const panelWidth = 720;
+    const panelHeight = 720;
+    const pg = createGraphics(panelWidth, panelHeight);
+    pg.pixelDensity(1);
+    pg.background(247, 246, 242);
+    pg.noStroke();
+    pg.fill(25);
+    pg.textFont('monospace');
+    pg.textSize(18);
+    pg.text('SOURCE / GENERATIVE ART', 24, 34);
+    pg.fill(110);
+    pg.textSize(11);
+    pg.text('HTML  •  P5.JS  •  RUNNABLE SOURCE', 24, 53);
+    pg.stroke(190);
+    pg.line(24, 64, panelWidth - 24, 64);
+    pg.noStroke();
+    pg.fill(35);
+    pg.textSize(7.5);
+    pg.textLeading(8.2);
+    pg.textWrap(WORD);
+    pg.text(source, 24, 76, panelWidth - 48, panelHeight - 92);
+    return pg;
 }
 
 // ---------- generator & artwork ----------
@@ -383,6 +454,8 @@ export class Artwork {
 
         this.params = makeFoldParams(pw, ph, queue.length);
         this.source = this.params.source;
+        this.htmlSource = makeStandaloneHTML(this.params.config);
+        this.codePanel = makeCodePanel(this.htmlSource);
 
         this.pg = createGraphics(pw, ph);
         this.pg.pixelDensity(1);

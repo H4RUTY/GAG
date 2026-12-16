@@ -319,11 +319,36 @@ export class Maze {
             if (art === null) continue;
 
             const place = artPlacement(cell, dir);
+
+            // Treat the artwork and its source panel as one centered wall display.
+            const gap = 14;
+            const panelW = art.h * 0.78;
+            const panelH = art.h * 0.78;
+            const groupW = art.w + gap + panelW;
+            const fitScale = Math.min(1, (CELL_SIZE - 36) / groupW);
+            const artW = art.w * fitScale;
+            const artH = art.h * fitScale;
+            const scaledGap = gap * fitScale;
+            const scaledPanelW = panelW * fitScale;
+            const leftEdge = -groupW * fitScale / 2;
+
             push();
             translate(place.x, -ART_CENTER_Y, place.z);
             rotateY(place.rotY);
+
+            // Artwork on the left.
+            push();
+            translate(leftEdge + artW / 2, 0, 0);
             texture(art.texture);
-            plane(art.w, art.h);
+            plane(artW, artH);
+            pop();
+
+            // Matching executable-source panel on the right.
+            push();
+            translate(leftEdge + artW + scaledGap + scaledPanelW / 2, 0, 0.5);
+            texture(art.codePanel);
+            plane(scaledPanelW, panelH * fitScale);
+            pop();
             pop();
         }
     }
