@@ -1,10 +1,12 @@
 import { Player } from './player.js';
-import { Maze, CELL_SIZE, FLOOR_SHADE } from './maze.js';
+import { Maze } from './maze.js';
 import { updateArt } from './art.js';
 import { initIntroModal } from './intro.js';
 import { initLeaveButton, EndingScene } from './ending.js';
+import { MAZE_CONFIG, TRAIL_CONFIG, UI_CONFIG } from './config.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,close,content_copy,door_open,mouse,search';
+const { CELL_SIZE } = MAZE_CONFIG;
+const MATERIAL_ICONS_FONT_URL = UI_CONFIG.MATERIAL_SYMBOLS_URL;
 
 let player;
 let maze;
@@ -18,13 +20,6 @@ let sourceActions;
 let closeBtn;
 let leaveControl;
 let endingScene;
-
-// 歩いた軌跡(地面に描く太めの線・グレー)
-const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
-const TRAIL_WIDTH = 56;        // 線の太さ
-const TRAIL_COLOR = [150, 150, 150]; // グレー #969696
-const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
-const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
 
 let trail = [];
 let skyGradientTexture = null;
@@ -174,7 +169,7 @@ function initCopyButton() {
         copyResetTimer = setTimeout(() => {
             copyIcon.textContent = 'content_copy';
             copyLabel.textContent = 'Copy Source';
-        }, 1600);
+        }, UI_CONFIG.COPY_RESET_MS);
     });
 }
 
@@ -294,9 +289,9 @@ function updateTrail() {
     if (player.spawnSpinActive || player.endingActive) return;
 
     const last = trail[trail.length - 1];
-    if (!last || Math.hypot(player.x - last.x, player.z - last.z) >= TRAIL_SPACING) {
+    if (!last || Math.hypot(player.x - last.x, player.z - last.z) >= TRAIL_CONFIG.SPACING) {
         trail.push({ x: player.x, z: player.z });
-        if (trail.length > MAX_TRAIL_POINTS) {
+        if (trail.length > TRAIL_CONFIG.MAX_POINTS) {
             trail.shift();
         }
     }
@@ -390,7 +385,7 @@ function drawTrailRibbon(rawPoints) {
     const pts = smoothTrailPoints(rawPoints, 2);
     if (pts.length < 2) return;
 
-    const halfW = TRAIL_WIDTH / 2;
+    const halfW = TRAIL_CONFIG.WIDTH / 2;
     const leftVerts = [];
     const rightVerts = [];
 
@@ -413,7 +408,7 @@ function drawTrailRibbon(rawPoints) {
 
     push();
     noStroke();
-    fill(...TRAIL_COLOR);
+    fill(...TRAIL_CONFIG.COLOR);
     beginShape(TRIANGLES);
     normal(0, -1, 0);
 
@@ -423,13 +418,13 @@ function drawTrailRibbon(rawPoints) {
         const l1 = leftVerts[i + 1];
         const r1 = rightVerts[i + 1];
 
-        vertex(l0.x, TRAIL_Y, l0.z);
-        vertex(l1.x, TRAIL_Y, l1.z);
-        vertex(r1.x, TRAIL_Y, r1.z);
+        vertex(l0.x, TRAIL_CONFIG.Y, l0.z);
+        vertex(l1.x, TRAIL_CONFIG.Y, l1.z);
+        vertex(r1.x, TRAIL_CONFIG.Y, r1.z);
 
-        vertex(l0.x, TRAIL_Y, l0.z);
-        vertex(r1.x, TRAIL_Y, r1.z);
-        vertex(r0.x, TRAIL_Y, r0.z);
+        vertex(l0.x, TRAIL_CONFIG.Y, l0.z);
+        vertex(r1.x, TRAIL_CONFIG.Y, r1.z);
+        vertex(r0.x, TRAIL_CONFIG.Y, r0.z);
     }
 
     endShape();

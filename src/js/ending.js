@@ -1,14 +1,9 @@
 import { ENDING_CONFIG } from './config.js';
 
-const MONTHS = [
-    'Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.',
-    'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.',
-];
-
-// 額装のダークグレー (#3D3D3D) と鑑賞する男の後ろ姿プレースホルダー (#C8C8C8)
-const FRAME_COLOR = [255, 255, 255];
-const VIEWER_COLOR = [200, 200, 200];
-const WALL_COLOR = [255, 255, 255];
+const MONTHS = ENDING_CONFIG.MONTH_NAMES;
+const FRAME_COLOR = ENDING_CONFIG.FRAME_COLOR;
+const VIEWER_COLOR = ENDING_CONFIG.VIEWER_COLOR;
+const WALL_COLOR = ENDING_CONFIG.WALL_COLOR;
 
 export function formatEndingTitle(date = new Date()) {
     const day = date.getDate();
@@ -153,8 +148,8 @@ export class EndingScene {
 
     // Leave を押す前に読み込みを済ませておく(失敗しても描画は継続する)
     loadImages() {
-        loadImage('img/sky.png', (img) => { this.skyImage = img; }, () => {});
-        loadImage('img/plaster.png', (img) => { this.plasterImage = img; }, () => {});
+        loadImage(ENDING_CONFIG.SKY_IMAGE, (img) => { this.skyImage = img; }, () => {});
+        loadImage(ENDING_CONFIG.PLASTER_IMAGE, (img) => { this.plasterImage = img; }, () => {});
         loadImage(ENDING_CONFIG.VIEWER_IMAGE, (img) => { this.viewerImage = img; }, () => {});
     }
 

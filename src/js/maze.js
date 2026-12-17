@@ -1,36 +1,31 @@
-import { Artwork, PANEL_COLOR } from './art.js';
+import { Artwork } from './art.js';
+import { MAZE_CONFIG, ART_CONFIG } from './config.js';
 
-export const CELL_SIZE = 500;
-
-const WALL_HEIGHT = 400;
-const WALL_THICKNESS = 40;
-const RADIUS = 2;
-const STEPS_PER_FRAME = 50;
-const NEWEST_RATIO = 0.7;
-const BRAID_CHANCE = 0.7;
-const ART_CHANCE = 0.7;
-const ART_CENTER_Y = 150;
-const TARGET_HALF_ANGLE = 45; // ボタンの対象にする視野(左右それぞれの角度)
-
-// 軽量化の設定(単位はマス数)
-const DRAW_RADIUS = 4;       // 床と壁を描く範囲
-const ART_LOAD_RADIUS = 2;   // 絵を作って表示する範囲
-const ART_KEEP_RADIUS = 3;   // これより遠い絵の画像は破棄する
-
-// 天井の段差(壁から内側の帯状部分を低くする)
-const CEILING_DROP = 50;        // 通常部分より低くする量
-const CEILING_DROP_WIDTH = 200; // 壁面からの帯の幅
-
-// 色と額装
-const SURFACE_SHADE = 246;   // 壁の色(#F6F6F6)
-export const FLOOR_SHADE = 246; // 床の色(#F6F6F6・エンディング時も統一)
-const TOP_WALL_SHADE = 43;      // エンディング時の壁の色(#2B2B2B)
-const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
-const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
-
-// プレイヤー自身に追従する弱い点光源
-const PLAYER_LIGHT_COLOR = [65, 68, 72];
-const PLAYER_LIGHT_Y = 160;
+const {
+    CELL_SIZE,
+    WALL_HEIGHT,
+    WALL_THICKNESS,
+    GENERATION_RADIUS: RADIUS,
+    STEPS_PER_FRAME,
+    NEWEST_CELL_RATIO: NEWEST_RATIO,
+    BRAID_CHANCE,
+    ART_CHANCE,
+    ART_CENTER_Y,
+    TARGET_HALF_ANGLE_DEG: TARGET_HALF_ANGLE,
+    DRAW_RADIUS,
+    ART_LOAD_RADIUS,
+    ART_KEEP_RADIUS,
+    CEILING_DROP,
+    CEILING_DROP_WIDTH,
+    SURFACE_SHADE,
+    FLOOR_SHADE,
+    TOP_WALL_SHADE,
+    BOARD_DEPTH,
+    BOARD_MARGIN,
+    PLAYER_LIGHT_COLOR,
+    PLAYER_LIGHT_Y,
+} = MAZE_CONFIG;
+const { PANEL_COLOR } = ART_CONFIG;
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },

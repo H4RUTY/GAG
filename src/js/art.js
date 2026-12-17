@@ -1,15 +1,20 @@
-const PX_PER_UNIT = 3.5;  // texture pixels per world unit
-const MAX_W = 320;        // largest artwork, in world units
-const MAX_H = 220;
-const PAPER = 255;
-const INK = [30, 30, 30];
-export const PANEL_COLOR = [255, 255, 255];  // 説明文パネルの背景色
+import { ART_CONFIG } from './config.js';
 
-const TITLE_FONT = 'sans-serif';
-const CODE_FONT = 'monospace';
+const {
+    PX_PER_UNIT,
+    MAX_WIDTH: MAX_W,
+    MAX_HEIGHT: MAX_H,
+    PAPER,
+    INK,
+    PANEL_COLOR,
+    TITLE_FONT,
+    CODE_FONT,
+    YIELD_EVERY_ROWS,
+    HQ_LONG_SIDE,
+    HQ_DENSITY,
+} = ART_CONFIG;
 
-// Yield every N rows to balance responsiveness and generator overhead.
-const YIELD_EVERY_ROWS = 4;
+// 生成負荷を分散するため、一定行数ごとにフレームへ制御を返す
 
 // ---------- helpers ----------
 
@@ -504,10 +509,6 @@ function makePseudoCode(config) {
 
 // ---------- standalone HTML source ----------
 
-// コピーされる HTML の画質設定(ゲーム内の描画には影響しない)
-const HQ_LONG_SIDE = 2400;  // キャンバスの長辺のピクセル数
-const HQ_DENSITY = 3;       // 縦横それぞれの点の密度の倍率(点の数は約2乗倍)
-
 function makeStandaloneHTML(config, title) {
     const serialized = JSON.stringify(config);
     const html = `<!DOCTYPE html>
@@ -518,7 +519,7 @@ function makeStandaloneHTML(config, title) {
         <title>Generative Art</title>
         <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
-        <body style="background-color: #000; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
+        <body style="background-color: #6F7680; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
         <script>
         (() => {
         const CONFIG = ${serialized};

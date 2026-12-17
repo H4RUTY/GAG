@@ -1,13 +1,15 @@
-import { CELL_SIZE } from './maze.js';
-import { ENDING_CONFIG } from './config.js';
+import { MAZE_CONFIG, PLAYER_CONFIG, ENDING_CONFIG } from './config.js';
 import { getEndingLayout } from './ending.js';
 
-const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
-const MOVE_SPEED = 500;          // units per second
-const PLAYER_RADIUS = 35;        // collision radius in world units
-const MOUSE_SENSITIVITY = 0.002;
-const SPAWN_SPIN_DURATION = 4;   // seconds for the initial 360-degree look-around
-const FOV = Math.PI / 3;
+const { CELL_SIZE } = MAZE_CONFIG;
+const {
+    EYE_HEIGHT,
+    MOVE_SPEED,
+    RADIUS: PLAYER_RADIUS,
+    MOUSE_SENSITIVITY,
+    SPAWN_SPIN_DURATION,
+    FOV,
+} = PLAYER_CONFIG;
 
 function easeInOutCubic(t) {
     return t < 0.5
