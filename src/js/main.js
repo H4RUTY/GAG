@@ -287,8 +287,8 @@ function draw() {
     background(20);
     noStroke();
 
-    // 室内の弱い環境光
-    ambientLight(70);
+    // 室内の弱い寒色系の環境光
+    ambientLight(52, 60, 74);
 
     const colliders = maze.getWallCollidersAround(
         player.x,

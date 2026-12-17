@@ -19,7 +19,7 @@ const ART_KEEP_RADIUS = 3;   // これより遠い絵の画像は破棄する
 
 // 天井の段差(壁から内側の帯状部分を低くする)
 const CEILING_DROP = 50;        // 通常部分より低くする量
-const CEILING_DROP_WIDTH = 100;  // 壁面からの帯の幅
+const CEILING_DROP_WIDTH = 200; // 壁面からの帯の幅
 
 // 色と額装
 const SURFACE_SHADE = 60;    // 壁・天井の色(0〜255)
@@ -28,20 +28,15 @@ const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 
 // 対象の絵を照らすスポットライト
-const SPOT_COLOR = [160, 170, 182];     // 強くしすぎると絵の薄い線が白飛びする
+const SPOT_COLOR = [145, 165, 190];     // 強くしすぎると絵の薄い線が白飛びする
 const SPOT_OFFSET_FROM_WALL = 10;       // 壁面から垂直に内側へ離す距離
 const SPOT_ANGLE = Math.PI * 20 / 180;  // 角
 const SPOT_CONCENTRATION = 1;           // 小さめにして中心から外へなだらかに減衰
 
 // 絵と説明文の真上に常時点灯する点光源(WebGLの上限に合わせて近い順に絞る)
-const ART_POINT_LIGHT_COLOR = [65, 62, 56];
+const ART_POINT_LIGHT_COLOR = [42, 50, 62];
 const ART_POINT_OFFSET_FROM_WALL = 20;  // 壁面から少しだけ内側へオフセット
 const MAX_ART_POINT_LIGHTS = 2;         // 近くの何組(絵+説明文)に配置するか
-
-// 高い天井部分に CELL_SIZE * 3 ごとに配置する点光源
-const CEILING_LIGHT_CELL_STEP = 3;
-const CEILING_POINT_LIGHT_COLOR = [75, 78, 86];
-const MAX_CEILING_POINT_LIGHTS = 1;     // WebGLの上限(点光源5個)に収める
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -468,7 +463,6 @@ export class Maze {
         this.applySpotLight(targetArt);
         if (topAmount < 0.05) {
             this.applyArtPointLights();
-            this.applyCeilingPointLights();
         }
 
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
@@ -514,7 +508,7 @@ export class Maze {
         const offset = SPOT_OFFSET_FROM_WALL - 1;
         const posX = item.x + sideX * item.artOffset + normalX * offset;
         const posZ = item.z + sideZ * item.artOffset + normalZ * offset;
-        // 壁から100内側の低い天井のすぐ下に配置
+        // 壁から200内側の低い天井のすぐ下に配置
         const posY = -WALL_HEIGHT + CEILING_DROP + 1;
 
         // 絵の中心に向けて少し壁側へ傾ける
@@ -573,40 +567,6 @@ export class Maze {
         }
     }
 
-    // 帯状部分でない(高い部分の)天井に CELL_SIZE * 3 ごとに点光源を配置する
-    applyCeilingPointLights() {
-        const candidates = [];
-        const minCx = this.centerX - DRAW_RADIUS;
-        const maxCx = this.centerX + DRAW_RADIUS;
-        const minCz = this.centerZ - DRAW_RADIUS;
-        const maxCz = this.centerZ + DRAW_RADIUS;
-
-        const startCx = Math.ceil(minCx / CEILING_LIGHT_CELL_STEP) * CEILING_LIGHT_CELL_STEP;
-        const startCz = Math.ceil(minCz / CEILING_LIGHT_CELL_STEP) * CEILING_LIGHT_CELL_STEP;
-        const posY = -WALL_HEIGHT + 5;
-
-        for (let cz = startCz; cz <= maxCz; cz += CEILING_LIGHT_CELL_STEP) {
-            for (let cx = startCx; cx <= maxCx; cx += CEILING_LIGHT_CELL_STEP) {
-                if (!this.cells.has(keyOf(cx, cz))) continue;
-                // マス中央(ix=1, iz=1)が低い帯状部分に含まれない場合のみ配置
-                if (this.isCeilingLowered(cx, cz, 1, 1)) continue;
-
-                const x = (cx + 0.5) * CELL_SIZE;
-                const z = (cz + 0.5) * CELL_SIZE;
-                const distSq = (x - this.playerX) ** 2 + (z - this.playerZ) ** 2;
-                candidates.push({ x, y: posY, z, distSq });
-            }
-        }
-
-        candidates.sort((a, b) => a.distSq - b.distSq);
-
-        const count = Math.min(MAX_CEILING_POINT_LIGHTS, candidates.length);
-        for (let i = 0; i < count; i++) {
-            const p = candidates[i];
-            pointLight(...CEILING_POINT_LIGHT_COLOR, p.x, p.y, p.z);
-        }
-    }
-
     // すべての床を1回の描画にまとめる
     drawFloors(cells) {
         fill(FLOOR_SHADE);
@@ -631,7 +591,7 @@ export class Maze {
         endShape();
     }
 
-    // マス内の 3x3 分割領域 (ix, iz) が「壁から100内側の低い天井」に含まれるか判定する
+    // マス内の 3x3 分割領域 (ix, iz) が「壁から200内側の低い天井」に含まれるか判定する
     isCeilingLowered(cx, cz, ix, iz) {
         // マス境界をまたぐ隣接判定の正規化
         if (ix < 0) return this.isCeilingLowered(cx - 1, cz, 2, iz);
@@ -664,7 +624,7 @@ export class Maze {
         return false;
     }
 
-    // 平面の天井(壁面から100内側の帯状部分を通常より50低くする)
+    // 平面の天井(壁面から200内側の帯状部分を通常より50低くする)
     drawCeiling(cells) {
         const yHigh = -WALL_HEIGHT;
         const yLow = -WALL_HEIGHT + CEILING_DROP;
