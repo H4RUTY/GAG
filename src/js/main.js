@@ -1,5 +1,5 @@
 import { Player } from './player.js';
-import { Maze } from './maze.js';
+import { Maze, CELL_SIZE } from './maze.js';
 import { updateArt } from './art.js';
 
 const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=check,content_copy,search';
@@ -13,6 +13,16 @@ let copyResetTimer = null;
 let detailBtn;
 let detailModal;
 let sourceActions;
+let closeBtn;
+
+// 歩いた軌跡(地面に描く青いグラデーションの丸)
+const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
+const TRAIL_SIZE = 100;        // 丸1個の表示サイズ
+const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
+const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
+
+let trail = [];
+let trailTexture = null;
 
 function ensureStylesheet(id, href) {
     if (!document.getElementById(id)) {
@@ -35,7 +45,7 @@ function initCopyButton() {
                 position: fixed;
                 top: 16px;
                 right: 16px;
-                z-index: 1000;
+                z-index: 2100;
                 display: flex;
                 flex-direction: column;
                 gap: 8px;
@@ -99,17 +109,17 @@ function initCopyButton() {
             }
 
             #detail-close-btn {
-                position: absolute;
-                top: 16px;
-                right: 16px;
-                padding: 8px 14px;
-                border: 1px solid #fff;
-                border-radius: 8px;
                 background: #000;
                 color: #fff;
-                font-family: monospace;
-                font-size: 12px;
-                cursor: pointer;
+                border-color: #fff;
+            }
+
+            #detail-close-btn:hover {
+                background: #222;
+            }
+
+            #detail-close-btn[hidden] {
+                display: none;
             }
         `;
 
@@ -198,6 +208,14 @@ function initDetailView(actions) {
     actions.appendChild(detailBtn);
     detailBtn.addEventListener('click', openDetailView);
 
+    closeBtn = document.createElement('button');
+    closeBtn.id = 'detail-close-btn';
+    closeBtn.type = 'button';
+    closeBtn.textContent = 'Close (Esc)';
+    closeBtn.hidden = true;
+    closeBtn.addEventListener('click', closeDetailView);
+    actions.appendChild(closeBtn);
+
     detailModal = document.createElement('div');
     detailModal.id = 'detail-modal';
     detailModal.hidden = true;
@@ -242,14 +260,11 @@ function openDetailView() {
         .replace('</head>', `${extra}</head>`)
         .replace(/(<body[^>]*>)/, `$1\n<p>${targetArt.title}</p>`);
 
-    const closeBtn = document.createElement('button');
-    closeBtn.id = 'detail-close-btn';
-    closeBtn.type = 'button';
-    closeBtn.textContent = 'Close (Esc)';
-    closeBtn.addEventListener('click', closeDetailView);
-
-    detailModal.replaceChildren(frame, closeBtn);
+    detailModal.replaceChildren(frame);
     detailModal.hidden = false;
+    detailBtn.style.display = 'none';
+    closeBtn.hidden = false;
+    sourceActions.style.display = 'flex';
     closeBtn.focus();
 
     // 押しっぱなしの操作を解除し、表示中はゲームの描画を止める
@@ -261,6 +276,8 @@ function openDetailView() {
 function closeDetailView() {
     detailModal.replaceChildren();
     detailModal.hidden = true;
+    closeBtn.hidden = true;
+    detailBtn.style.display = '';
     loop();
 }
 
@@ -276,12 +293,72 @@ function updateSourceButtons() {
     sourceActions.style.display = getTargetArtwork() ? 'flex' : 'none';
 }
 
+function initTrailTexture() {
+    const size = 64;
+    trailTexture = createGraphics(size, size);
+    trailTexture.pixelDensity(1);
+    const ctx = trailTexture.drawingContext;
+    ctx.clearRect(0, 0, size, size);
+
+    const half = size / 2;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(80, 165, 255, 0.55)');
+    grad.addColorStop(0.45, 'rgba(40, 120, 255, 0.25)');
+    grad.addColorStop(1, 'rgba(20, 80, 255, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+}
+
+function updateTrail() {
+    if (player.spawnSpinActive || player.topView) return;
+
+    const last = trail[trail.length - 1];
+    if (!last || Math.hypot(player.x - last.x, player.z - last.z) >= TRAIL_SPACING) {
+        trail.push({ x: player.x, z: player.z });
+        if (trail.length > MAX_TRAIL_POINTS) {
+            trail.shift();
+        }
+    }
+}
+
+function drawTrail(showAll) {
+    if (trail.length === 0 || !trailTexture) return;
+
+    const maxDistSq = (CELL_SIZE * 5) ** 2;
+    const gl = drawingContext;
+
+    push();
+    noStroke();
+    // 透過の丸同士が重なったときに四角い端で切り抜かれないようにする
+    gl.depthMask(false);
+    texture(trailTexture);
+
+    for (const p of trail) {
+        if (!showAll) {
+            const dx = p.x - player.x;
+            const dz = p.z - player.z;
+            if (dx * dx + dz * dz > maxDistSq) continue;
+        }
+
+        push();
+        translate(p.x, TRAIL_Y, p.z);
+        rotateX(Math.PI / 2);
+        plane(TRAIL_SIZE, TRAIL_SIZE);
+        pop();
+    }
+
+    gl.depthMask(true);
+    pop();
+}
+
 function setup() {
     createCanvas(windowWidth, windowHeight, WEBGL);
 
     player = new Player();
     maze = new Maze();
 
+    initTrailTexture();
     initCopyButton();
 }
 
@@ -298,6 +375,7 @@ function draw() {
     );
 
     player.update(deltaTime / 1000, colliders);
+    updateTrail();
 
     const animating = player.topProgress > 0;
 
@@ -311,6 +389,7 @@ function draw() {
 
     // 対象の絵を渡して、スポットライトで照らす
     maze.draw(player.topProgress, getTargetArtwork());
+    drawTrail(animating);
 
     updateSourceButtons();
 

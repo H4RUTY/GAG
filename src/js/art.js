@@ -1,4 +1,4 @@
-const PX_PER_UNIT = 2.0;  // texture pixels per world unit
+const PX_PER_UNIT = 3.5;  // texture pixels per world unit
 const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
@@ -270,9 +270,9 @@ function buildPattern() {
 // still finish quickly with a coarser, bolder plot.
 function computeLoadScale(patternCost, n, queueLen) {
     const workFactor = (patternCost * n) / 10;
-    const queueFactor = Math.max(0, queueLen - 3) * 0.22;
-    const rawScale = 1 + Math.max(0, workFactor - 1) * 0.65 + queueFactor;
-    return Math.min(3.5, Math.max(1.0, rawScale));
+    const queueFactor = Math.max(0, queueLen - 3) * 0.16;
+    const rawScale = 1 + Math.max(0, workFactor - 1) * 0.45 + queueFactor;
+    return Math.min(2.5, Math.max(1.0, rawScale));
 }
 
 function makeFoldParams(pw, ph, queueLen = 0) {
@@ -286,7 +286,7 @@ function makeFoldParams(pw, ph, queueLen = 0) {
     const pattern = buildPattern();
     const loadScale = computeLoadScale(pattern.cost, n, queueLen);
 
-    const baseGrid = rand(180, 260);
+    const baseGrid = rand(260, 360);
     const baseStep = (Math.sqrt(n) * (x2 - x1)) / baseGrid;
     const step = baseStep * loadScale;
     const jitterStd = 0.003 * (extent / 3.0);
