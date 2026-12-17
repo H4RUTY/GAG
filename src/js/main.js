@@ -19,14 +19,14 @@ let closeBtn;
 let leaveControl;
 let endingScene;
 
-// 歩いた軌跡(地面に描く青いグラデーションの丸)
-const TRAIL_SPACING = 12;      // 何ユニット動くごとに点を追加するか
-const TRAIL_SIZE = 44;         // 丸1個の表示サイズ
+// 歩いた軌跡(地面に描く太めの線 #D43438)
+const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
+const TRAIL_WIDTH = 28;        // 線の太さ
+const TRAIL_COLOR = [212, 52, 56]; // #D43438
 const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
 const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
 
 let trail = [];
-let trailTexture = null;
 
 function ensureStylesheet(id, href) {
     if (!document.getElementById(id)) {
@@ -297,23 +297,6 @@ function updateSourceButtons() {
     sourceActions.style.display = getTargetArtwork() ? 'flex' : 'none';
 }
 
-function initTrailTexture() {
-    const size = 64;
-    trailTexture = createGraphics(size, size);
-    trailTexture.pixelDensity(1);
-    const ctx = trailTexture.drawingContext;
-    ctx.clearRect(0, 0, size, size);
-
-    const half = size / 2;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0, 'rgba(80, 165, 255, 0.55)');
-    grad.addColorStop(0.45, 'rgba(40, 120, 255, 0.25)');
-    grad.addColorStop(1, 'rgba(20, 80, 255, 0)');
-
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-}
-
 function updateTrail() {
     if (player.spawnSpinActive || player.endingActive) return;
 
@@ -327,32 +310,45 @@ function updateTrail() {
 }
 
 function drawTrail(showAll) {
-    if (trail.length === 0 || !trailTexture) return;
+    if (trail.length < 2) return;
 
-    const maxDistSq = (CELL_SIZE * 5) ** 2;
-    const gl = drawingContext;
+    const halfW = TRAIL_WIDTH / 2;
+    const maxDistSq = (CELL_SIZE * 6) ** 2;
 
     push();
     noStroke();
-    // 透過の丸同士が重なったときに四角い端で切り抜かれないようにする
-    gl.depthMask(false);
-    texture(trailTexture);
+    fill(...TRAIL_COLOR);
+    beginShape(TRIANGLES);
+    normal(0, -1, 0);
 
-    for (const p of trail) {
+    for (let i = 0; i < trail.length - 1; i++) {
+        const a = trail[i];
+        const b = trail[i + 1];
+
         if (!showAll) {
-            const dx = p.x - player.x;
-            const dz = p.z - player.z;
-            if (dx * dx + dz * dz > maxDistSq) continue;
+            const dxp = a.x - player.x;
+            const dzp = a.z - player.z;
+            if (dxp * dxp + dzp * dzp > maxDistSq) continue;
         }
 
-        push();
-        translate(p.x, TRAIL_Y, p.z);
-        rotateX(Math.PI / 2);
-        plane(TRAIL_SIZE, TRAIL_SIZE);
-        pop();
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 1e-3) continue;
+
+        const nx = (-dz / len) * halfW;
+        const nz = (dx / len) * halfW;
+
+        vertex(a.x + nx, TRAIL_Y, a.z + nz);
+        vertex(b.x + nx, TRAIL_Y, b.z + nz);
+        vertex(b.x - nx, TRAIL_Y, b.z - nz);
+
+        vertex(a.x + nx, TRAIL_Y, a.z + nz);
+        vertex(b.x - nx, TRAIL_Y, b.z - nz);
+        vertex(a.x - nx, TRAIL_Y, a.z - nz);
     }
 
-    gl.depthMask(true);
+    endShape();
     pop();
 }
 
@@ -362,7 +358,6 @@ function setup() {
     player = new Player();
     maze = new Maze();
 
-    initTrailTexture();
     initCopyButton();
     endingScene = new EndingScene();
     leaveControl = initLeaveButton(() => {
@@ -388,18 +383,15 @@ function draw() {
 
     const animating = player.topProgress > 0;
 
-    const bgShade = player.pullbackProgress > 0
-        ? lerp(FLOOR_SHADE, 255, player.pullbackProgress)
-        : (animating ? FLOOR_SHADE : 20);
+    const bgShade = animating ? 255 : 232;
     background(bgShade);
     noStroke();
 
-    // 鳥視点では背景と床の色を一致させるため環境光を最大にする
     if (animating) {
         ambientLight(255);
     } else {
-        // 室内の弱い環境光(ごく控えめな寒色寄り)
-        ambientLight(38, 40, 44);
+        // 明るく静かで少し冷たい均一な環境光
+        ambientLight(195, 198, 202);
     }
 
     player.applyCamera(

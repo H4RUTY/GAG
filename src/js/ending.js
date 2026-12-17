@@ -6,7 +6,7 @@ const MONTHS = [
 ];
 
 // 額装のダークグレー (#3D3D3D) と鑑賞する男の後ろ姿プレースホルダー (#C8C8C8)
-const FRAME_COLOR = [61, 61, 61];
+const FRAME_COLOR = [255, 255, 255];
 const VIEWER_COLOR = [200, 200, 200];
 const WALL_COLOR = [255, 255, 255];
 
@@ -153,7 +153,7 @@ export class EndingScene {
         pg.pixelDensity(1);
         pg.clear();
         pg.noStroke();
-        pg.fill(255);
+        pg.fill(43);  // #2B2B2B
         pg.textFont("'IBM Plex Mono', monospace");
         pg.textSize(44);
         pg.textAlign(CENTER, CENTER);
@@ -260,17 +260,17 @@ export class EndingScene {
             pop();
         }
 
-        // 4. 絵を鑑賞している男の後ろ姿(直方体のプレースホルダー・位置とサイズは config.js で管理)
+        // 4. 絵を鑑賞している男の後ろ姿(plane・位置とサイズは config.js で管理)
         const viewerH = frameH * ENDING_CONFIG.VIEWER_HEIGHT_RATIO;
         const viewerW = viewerH * ENDING_CONFIG.VIEWER_WIDTH_RATIO;
-        const viewerD = ENDING_CONFIG.VIEWER_DEPTH;
         const viewerX = frameCenterX + frameW * ENDING_CONFIG.VIEWER_OFFSET_X_RATIO;
         const viewerZ = frameCenterZ + frameH * ENDING_CONFIG.VIEWER_OFFSET_Z_RATIO;
 
         push();
         fill(VIEWER_COLOR[0], VIEWER_COLOR[1], VIEWER_COLOR[2], 255 * alpha);
         translate(viewerX, ENDING_CONFIG.VIEWER_Y, viewerZ);
-        box(viewerW, viewerD, viewerH);
+        rotateX(Math.PI / 2);
+        plane(viewerW, viewerH);
         pop();
 
         pop();
