@@ -23,18 +23,19 @@ const CEILING_DROP_WIDTH = 200; // 壁面からの帯の幅
 
 // 色と額装
 const SURFACE_SHADE = 60;    // 壁・天井の色(0〜255)
-const FLOOR_SHADE = 20;      // 床の色(上からの光が強く当たるので、壁より暗くする)
+export const FLOOR_SHADE = 20; // 床の色(鳥視点の背景色と揃える)
+const TOP_WALL_SHADE = 110;    // 鳥視点の壁の色(少し明るいグレー)
 const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 
 // 注目している絵を水平に照らすスポットライト(1灯のみ)
-const SPOT_COLOR = [200, 210, 220];
+const SPOT_COLOR = [70, 74, 82];            // 弱め・控えめな寒色寄り
 const SPOT_OFFSET_FROM_WALL = 180;          // ぼんやり拡散させるため壁面から内側へ離す距離
-const SPOT_ANGLE = Math.PI * 60 / 180;      // 広めの円すい角で柔らかく拡散
-const SPOT_CONCENTRATION = 8;               // 大きいほど中心から外へなだらかに減衰
+const SPOT_ANGLE = Math.PI * 58 / 180;      // 広めの円すい角で柔らかく拡散
+const SPOT_CONCENTRATION = 1;               // 小さめにして中心から外へなだらかに減衰
 
 // プレイヤー自身に追従する弱い点光源
-const PLAYER_LIGHT_COLOR = [50, 55, 60];
+const PLAYER_LIGHT_COLOR = [55, 58, 64];
 const PLAYER_LIGHT_Y = 160;
 
 const DIRS = {
@@ -471,7 +472,7 @@ export class Maze {
 
         this.drawFloors(visible);
 
-        fill(SURFACE_SHADE);
+        fill(topAmount > 0 ? TOP_WALL_SHADE : SURFACE_SHADE);
 
         for (const cell of visible) {
             this.drawWalls(cell);

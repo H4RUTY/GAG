@@ -1,5 +1,5 @@
 import { Player } from './player.js';
-import { Maze, CELL_SIZE } from './maze.js';
+import { Maze, CELL_SIZE, FLOOR_SHADE } from './maze.js';
 import { updateArt } from './art.js';
 
 const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=check,content_copy,search';
@@ -16,8 +16,8 @@ let sourceActions;
 let closeBtn;
 
 // 歩いた軌跡(地面に描く青いグラデーションの丸)
-const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
-const TRAIL_SIZE = 100;        // 丸1個の表示サイズ
+const TRAIL_SPACING = 12;      // 何ユニット動くごとに点を追加するか
+const TRAIL_SIZE = 44;         // 丸1個の表示サイズ
 const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
 const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
 
@@ -363,12 +363,6 @@ function setup() {
 }
 
 function draw() {
-    background(20);
-    noStroke();
-
-    // 室内の弱い環境光(ごく控えめな寒色寄り)
-    ambientLight(38, 40, 44);
-
     const colliders = maze.getWallCollidersAround(
         player.x,
         player.z
@@ -378,6 +372,17 @@ function draw() {
     updateTrail();
 
     const animating = player.topProgress > 0;
+
+    background(animating ? FLOOR_SHADE : 20);
+    noStroke();
+
+    // 鳥視点では背景と床の色を一致させるため環境光を最大にする
+    if (animating) {
+        ambientLight(255);
+    } else {
+        // 室内の弱い環境光(ごく控えめな寒色寄り)
+        ambientLight(38, 40, 44);
+    }
 
     player.applyCamera(
         animating ? maze.getBounds() : null
@@ -395,7 +400,7 @@ function draw() {
 
     if (animating) {
         push();
-        fill(255, 0, 0);
+        fill(80, 165, 255);
         translate(player.x, -400, player.z);
         sphere(40);
         pop();

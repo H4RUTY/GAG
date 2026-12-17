@@ -1,4 +1,4 @@
-    import { CELL_SIZE } from './maze.js';
+import { CELL_SIZE } from './maze.js';
 
 const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
 const MOVE_SPEED = 500;          // units per second
@@ -168,14 +168,13 @@ export class Player {
         const fpEye = [this.x, eyeY, this.z];
         const fpTarget = [this.x + lookX, eyeY + lookY, this.z + lookZ];
 
-        perspective(FOV, width / height, 1, 20000);
-
         if (t === 0 || !bounds) {
+            perspective(FOV, width / height, 1, 20000);
             camera(...fpEye, ...fpTarget, 0, 1, 0);
             return;
         }
 
-        // Top-view eye and target.
+        // Top-view geometry.
         const margin = 200;
         const centerX = (bounds.minX + bounds.maxX) / 2;
         const centerZ = (bounds.minZ + bounds.maxZ) / 2;
@@ -183,12 +182,18 @@ export class Player {
         const sizeZ = bounds.maxZ - bounds.minZ + margin * 2;
         const aspect = width / height;
         const halfH = Math.max(sizeZ, sizeX / aspect) / 2;
-        const height3d = halfH / Math.tan(FOV / 2);  // distance that fits the maze
+        const height3d = halfH / Math.tan(FOV / 2);
 
+        // 1. 先にカメラを ortho() に切り替える
+        const startHalfH = Math.min(halfH, CELL_SIZE * 0.75);
+        const currentHalfH = lerp(startHalfH, halfH, t);
+        const currentHalfW = currentHalfH * aspect;
+        ortho(-currentHalfW, currentHalfW, -currentHalfH, currentHalfH, -20000, 20000);
+
+        // 2. アニメーションで上まで持っていく
         const topEye = [centerX, -height3d, centerZ];
         const topTarget = [centerX, 0, centerZ];
 
-        // Interpolate everything. The up vector goes from (0,1,0) to (0,0,1).
         const ex = lerp(fpEye[0], topEye[0], t);
         const ey = lerp(fpEye[1], topEye[1], t);
         const ez = lerp(fpEye[2], topEye[2], t);
