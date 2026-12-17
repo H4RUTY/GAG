@@ -27,16 +27,15 @@ const FLOOR_SHADE = 20;      // 床の色(上からの光が強く当たるの�
 const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 
-// 対象の絵を照らすスポットライト
-const SPOT_COLOR = [145, 165, 190];     // 強くしすぎると絵の薄い線が白飛びする
-const SPOT_OFFSET_FROM_WALL = 10;       // 壁面から垂直に内側へ離す距離
-const SPOT_ANGLE = Math.PI * 20 / 180;  // 角
-const SPOT_CONCENTRATION = 1;           // 小さめにして中心から外へなだらかに減衰
+// 注目している絵を水平に照らすスポットライト(1灯のみ)
+const SPOT_COLOR = [200, 210, 220];
+const SPOT_OFFSET_FROM_WALL = 180;          // ぼんやり拡散させるため壁面から内側へ離す距離
+const SPOT_ANGLE = Math.PI * 60 / 180;      // 広めの円すい角で柔らかく拡散
+const SPOT_CONCENTRATION = 8;               // 大きいほど中心から外へなだらかに減衰
 
-// 絵と説明文の真上に常時点灯する点光源(WebGLの上限に合わせて近い順に絞る)
-const ART_POINT_LIGHT_COLOR = [42, 50, 62];
-const ART_POINT_OFFSET_FROM_WALL = 20;  // 壁面から少しだけ内側へオフセット
-const MAX_ART_POINT_LIGHTS = 2;         // 近くの何組(絵+説明文)に配置するか
+// プレイヤー自身に追従する弱い点光源
+const PLAYER_LIGHT_COLOR = [50, 55, 60];
+const PLAYER_LIGHT_Y = 160;
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -460,9 +459,9 @@ export class Maze {
 
     draw(topAmount = 0, targetArt = null) {
         // ライトは、照らす物より先に設定する
-        this.applySpotLight(targetArt);
         if (topAmount < 0.05) {
-            this.applyArtPointLights();
+            this.applyPlayerLight();
+            this.applySpotLight(targetArt);
         }
 
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
@@ -492,79 +491,38 @@ export class Maze {
 
     }
 
-    // 対象の絵の低い天井付近から、壁側(絵の中心)へ少し傾けて照らす
+    // プレイヤーの位置に弱い点光源を配置する
+    applyPlayerLight() {
+        pointLight(
+            ...PLAYER_LIGHT_COLOR,
+            this.playerX,
+            -PLAYER_LIGHT_Y,
+            this.playerZ
+        );
+    }
+
+    // 注目している絵のみ、正面・同じ高さから地面と平行にスポットライトを当てる
     applySpotLight(targetArt) {
-        const item = this.placedArts.find((p) => p.art === targetArt);
+        const item = this.placedArts.find((p) => p.art === targetArt && p.art.isLoaded);
 
         if (!item) return;
 
-        // 絵の正面方向と、壁に沿った横方向
+        // item.x, item.z は壁面から1内側にあるため、残りの距離だけ内側へ移動する
+        const offset = SPOT_OFFSET_FROM_WALL - 1;
         const normalX = Math.sin(item.rotY);
         const normalZ = Math.cos(item.rotY);
         const sideX = Math.cos(item.rotY);
         const sideZ = -Math.sin(item.rotY);
 
-        // item.x, item.z は壁面から1内側にあるため、残りの距離だけ内側へ移動する
-        const offset = SPOT_OFFSET_FROM_WALL - 1;
-        const posX = item.x + sideX * item.artOffset + normalX * offset;
-        const posZ = item.z + sideZ * item.artOffset + normalZ * offset;
-        // 壁から200内側の低い天井のすぐ下に配置
-        const posY = -WALL_HEIGHT + CEILING_DROP + 1;
-
-        // 絵の中心に向けて少し壁側へ傾ける
-        const targetX = item.x + sideX * item.artOffset;
-        const targetZ = item.z + sideZ * item.artOffset;
-        const targetY = -ART_CENTER_Y;
-
         spotLight(
             ...SPOT_COLOR,
-            posX, posY, posZ,
-            targetX - posX,
-            targetY - posY,
-            targetZ - posZ,
+            item.x + sideX * item.artOffset + normalX * offset,
+            -ART_CENTER_Y,
+            item.z + sideZ * item.artOffset + normalZ * offset,
+            -normalX, 0, -normalZ,
             SPOT_ANGLE,
             SPOT_CONCENTRATION
         );
-    }
-
-    // 絵と説明文の真上(壁面から少しだけ内側)の天井に常時点灯の点光源を配置する
-    applyArtPointLights() {
-        if (this.placedArts.length === 0) return;
-
-        const nearest = this.placedArts
-            .filter((item) => item.art.isLoaded)
-            .map((item) => ({
-                item,
-                distSq: (item.x - this.playerX) ** 2 + (item.z - this.playerZ) ** 2
-            }))
-            .sort((a, b) => a.distSq - b.distSq)
-            .slice(0, MAX_ART_POINT_LIGHTS);
-
-        const offset = ART_POINT_OFFSET_FROM_WALL - 1;
-        const posY = -WALL_HEIGHT + CEILING_DROP + 5;
-
-        for (const { item } of nearest) {
-            const normalX = Math.sin(item.rotY);
-            const normalZ = Math.cos(item.rotY);
-            const sideX = Math.cos(item.rotY);
-            const sideZ = -Math.sin(item.rotY);
-
-            // 絵の真上
-            pointLight(
-                ...ART_POINT_LIGHT_COLOR,
-                item.x + sideX * item.artOffset + normalX * offset,
-                posY,
-                item.z + sideZ * item.artOffset + normalZ * offset
-            );
-
-            // 説明文パネルの真上
-            pointLight(
-                ...ART_POINT_LIGHT_COLOR,
-                item.x + sideX * item.panelOffset + normalX * offset,
-                posY,
-                item.z + sideZ * item.panelOffset + normalZ * offset
-            );
-        }
     }
 
     // すべての床を1回の描画にまとめる
