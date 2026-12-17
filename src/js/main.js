@@ -1,8 +1,9 @@
 import { Player } from './player.js';
 import { Maze, CELL_SIZE, FLOOR_SHADE } from './maze.js';
 import { updateArt } from './art.js';
+import { initIntroModal } from './intro.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=check,content_copy,search';
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,mouse,search';
 
 let player;
 let maze;
@@ -360,6 +361,10 @@ function setup() {
 
     initTrailTexture();
     initCopyButton();
+    initIntroModal(() => {
+        player.keys.clear();
+        player.dragging = false;
+    });
 }
 
 function draw() {
