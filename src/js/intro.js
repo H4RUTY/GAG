@@ -16,6 +16,25 @@ function injectStyles() {
     const style = document.createElement('style');
     style.id = 'intro-modal-style';
     style.textContent = `
+        /* intro モーダルと各ボタンで共有する、すりガラス風の見た目 */
+        #intro-modal,
+        #source-actions button,
+        #leave-btn {
+            border: 1px solid rgba(255, 255, 255, 0.32);
+            background: rgba(18, 20, 26, 0.36);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+            color: #ffffff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+        }
+
+        #source-actions button:hover,
+        #leave-btn:hover {
+            background: rgba(18, 20, 26, 0.54);
+            border-color: rgba(255, 255, 255, 0.55);
+        }
+
         #intro-modal {
             position: fixed;
             top: 50%;
@@ -30,12 +49,6 @@ function injectStyles() {
             max-width: min(92vw, 56rem);
             padding: clamp(1.5rem, 4vw, 2.75rem) clamp(1.5rem, 5vw, 3.25rem);
             border-radius: 1.25rem;
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            background: rgba(18, 20, 26, 0.56);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-            color: #ffffff;
             transition: opacity 0.25s ease, transform 0.25s ease;
         }
 

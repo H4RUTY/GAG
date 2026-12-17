@@ -1,5 +1,6 @@
 import { CELL_SIZE } from './maze.js';
 import { ENDING_CONFIG } from './config.js';
+import { getEndingLayout } from './ending.js';
 
 const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
 const MOVE_SPEED = 500;          // units per second
@@ -191,47 +192,28 @@ export class Player {
             return;
         }
 
-        // Top-view geometry.
-        const margin = ENDING_CONFIG.TOP_MARGIN;
-        const centerX = (bounds.minX + bounds.maxX) / 2;
-        const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-        const sizeX = bounds.maxX - bounds.minX + margin * 2;
-        const sizeZ = bounds.maxZ - bounds.minZ + margin * 2;
-        const aspect = width / height;
-        const baseHalfH = Math.max(sizeZ, sizeX / aspect) / 2;
-        const baseHeight3d = baseHalfH / Math.tan(FOV / 2);
+        const layout = getEndingLayout(bounds, width / height);
+        const pb = this.pullbackProgress;  // 3. さらに引く
 
-        // Phase 2: 引きの演出(y軸マイナス方向へ引いて額縁・タイトル・男の後ろ姿を見せる)
-        const pb = this.pullbackProgress;
-        const revealHalfH = baseHalfH * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER;
-        const targetHalfH = lerp(baseHalfH, revealHalfH, pb);
-        const startHalfH = Math.min(baseHalfH, CELL_SIZE * 0.75);
+        // 透視投影のまま -y 方向へ引く(カメラより手前側にある男は映らない)
+        const distance = lerp(layout.fitDistance, layout.revealDistance, pb);
+        const targetZ = lerp(layout.centerZ, layout.revealZ, pb);
 
-        // 平行投影では距離で見え方の大きさが変わらないため、farクリップを超えない高さに抑える
-        const eyeHeightY = Math.max(2000, baseHeight3d);
-        const clipDepth = Math.max(50000, eyeHeightY * 2.5);
-
-        // 1. 先にカメラを ortho() に切り替える
-        const currentHalfH = lerp(startHalfH, targetHalfH, t);
-        const currentHalfW = currentHalfH * aspect;
-        ortho(-currentHalfW, currentHalfW, -currentHalfH, currentHalfH, -clipDepth, clipDepth);
-
-        // 2. アニメーションで上(y軸マイナス方向)まで持っていく
-        const targetOffsetZ = lerp(0, (bounds.maxZ - bounds.minZ) * ENDING_CONFIG.REVEAL_OFFSET_Z_RATIO, pb);
-        const topEye = [centerX, -eyeHeightY, centerZ + targetOffsetZ];
-        const topTarget = [centerX, 0, centerZ + targetOffsetZ];
-
-        const ex = lerp(fpEye[0], topEye[0], t);
-        const ey = lerp(fpEye[1], topEye[1], t);
-        const ez = lerp(fpEye[2], topEye[2], t);
-        const tx = lerp(fpTarget[0], topTarget[0], t);
-        const ty = lerp(fpTarget[1], topTarget[1], t);
-        const tz = lerp(fpTarget[2], topTarget[2], t);
+        const ex = lerp(fpEye[0], layout.centerX, t);
+        const ey = lerp(fpEye[1], -distance, t);
+        const ez = lerp(fpEye[2], targetZ, t);
+        const tx = lerp(fpTarget[0], layout.centerX, t);
+        const ty = lerp(fpTarget[1], 0, t);
+        const tz = lerp(fpTarget[2], targetZ, t);
 
         const uy = 1 - t;
         const uz = t;
         const ulen = Math.hypot(uy, uz);
 
+        // near を高さに応じて大きくし、遠景のちらつき(Z-fighting)を防ぐ
+        const near = Math.max(1, (-ey - 400) * 0.1);
+        const far = layout.revealDistance + ENDING_CONFIG.SKY_DEPTH_OFFSET + 20000;
+        perspective(lerp(FOV, ENDING_CONFIG.END_FOV, t), width / height, near, far);
         camera(ex, ey, ez, tx, ty, tz, 0, uy / ulen, uz / ulen);
     }
 }

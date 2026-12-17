@@ -19,6 +19,41 @@ export function formatEndingTitle(date = new Date()) {
     return `GAG - ${day} ${month} ${year}, ${hh}:${mm}`;
 }
 
+// 額縁(タイトルを含む作品全体)の寸法
+function getFrameLayout(bounds) {
+    const mazeW = bounds.maxX - bounds.minX;
+    const mazeH = bounds.maxZ - bounds.minZ;
+    const padSide = Math.max(260, mazeW * 0.16);
+    const padTop = Math.max(460, mazeH * 0.24);  // タイトル用の余白
+    const padBottom = Math.max(220, mazeH * 0.12);
+
+    return {
+        mazeW,
+        padTop,
+        frameW: mazeW + padSide * 2,
+        frameH: mazeH + padTop + padBottom,
+        centerX: (bounds.minX + bounds.maxX) / 2,
+        centerZ: (bounds.minZ + bounds.maxZ) / 2 + (padBottom - padTop) / 2,
+    };
+}
+
+// カメラと描画で共有する配置。距離は床(y=0)から -y 方向に測る
+export function getEndingLayout(bounds, aspect) {
+    const layout = getFrameLayout(bounds);
+    const tanHalf = Math.tan(ENDING_CONFIG.END_FOV / 2);
+    const halfH = Math.max(layout.frameH, layout.frameW / aspect) / 2 * ENDING_CONFIG.FIT_MARGIN;
+    const fitDistance = halfH / tanHalf;
+    const revealDistance = fitDistance * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER;
+
+    return {
+        ...layout,
+        tanHalf,
+        fitDistance,
+        revealDistance,
+        revealZ: layout.centerZ + layout.frameH * ENDING_CONFIG.REVEAL_OFFSET_Z_RATIO,
+    };
+}
+
 export function initLeaveButton(onLeave) {
     if (!document.getElementById('leave-button-style')) {
         const style = document.createElement('style');
@@ -34,22 +69,11 @@ export function initLeaveButton(onLeave) {
                 align-items: center;
                 gap: 10px;
                 padding: 12px 22px;
-                border: 1px solid rgba(255, 255, 255, 0.28);
                 border-radius: 10px;
-                background: rgba(18, 20, 26, 0.65);
-                color: #ffffff;
                 font-family: 'IBM Plex Mono', monospace;
                 font-size: 16px;
                 cursor: pointer;
-                backdrop-filter: blur(8px);
-                -webkit-backdrop-filter: blur(8px);
-                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
                 transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-            }
-
-            #leave-btn:hover {
-                background: rgba(35, 38, 48, 0.85);
-                border-color: rgba(255, 255, 255, 0.5);
             }
 
             #leave-btn:active {
@@ -78,7 +102,7 @@ export function initLeaveButton(onLeave) {
     const icon = document.createElement('span');
     icon.className = 'material-symbols-outlined';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = 'door_back';
+    icon.textContent = 'door_open';
 
     const label = document.createElement('span');
     label.textContent = 'Leave';
@@ -108,41 +132,23 @@ export class EndingScene {
         this.title = null;
         this.titleTexture = null;
         this.skyImage = null;
-        this.skyLoading = false;
         this.plasterImage = null;
-        this.plasterLoading = false;
+        this.viewerImage = null;
+        this.loadImages();
     }
 
+    // Leave を押す前に読み込みを済ませておく(失敗しても描画は継続する)
+    loadImages() {
+        loadImage('img/sky.png', (img) => { this.skyImage = img; }, () => {});
+        loadImage('img/plaster.png', (img) => { this.plasterImage = img; }, () => {});
+        loadImage(ENDING_CONFIG.VIEWER_IMAGE, (img) => { this.viewerImage = img; }, () => {});
+    }
+
+    // タイトルの時刻はエンディング開始時点にする
     prepare() {
         if (!this.titleTexture) {
             this.title = formatEndingTitle();
             this.titleTexture = this.makeTitleTexture(this.title);
-        }
-
-        if (!this.skyLoading) {
-            this.skyLoading = true;
-            loadImage(
-                'img/sky.png',
-                (img) => {
-                    this.skyImage = img;
-                },
-                () => {
-                    // 画像読み込み失敗時も他の要素の描画は継続する
-                }
-            );
-        }
-
-        if (!this.plasterLoading) {
-            this.plasterLoading = true;
-            loadImage(
-                'img/plaster.png',
-                (img) => {
-                    this.plasterImage = img;
-                },
-                () => {
-                    // 画像読み込み失敗時は白の単色壁のまま描画を継続する
-                }
-            );
         }
     }
 
@@ -161,31 +167,21 @@ export class EndingScene {
         return pg;
     }
 
-    // 迷路全体を囲む額縁・タイトル・白い壁・空・鑑賞する男の後ろ姿を描画する
-    draw(bounds, pullbackAmount) {
-        if (!bounds || pullbackAmount <= 0) return;
+    // 空・漆喰壁・額縁・タイトルを描画する(迷路より先に呼ぶ)
+    draw(bounds) {
+        if (!bounds) return;
 
         this.prepare();
 
-        const alpha = Math.min(1, pullbackAmount * 1.4);
-        const centerX = (bounds.minX + bounds.maxX) / 2;
-        const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-        const mazeW = bounds.maxX - bounds.minX;
-        const mazeH = bounds.maxZ - bounds.minZ;
+        const alpha = 1;
+        const layout = getEndingLayout(bounds, width / height);
+        const { mazeW, padTop, frameW, frameH } = layout;
+        const centerX = layout.centerX;
+        const frameCenterX = layout.centerX;
+        const frameCenterZ = layout.centerZ;
 
-        // 迷路を1枚の絵として飾るダークグレーの額縁 (#3D3D3D)
-        const padSide = Math.max(260, mazeW * 0.16);
-        const padTop = Math.max(220, mazeH * 0.12);
-        const padBottom = Math.max(460, mazeH * 0.24);
-
-        const frameW = mazeW + padSide * 2;
-        const frameH = mazeH + padTop + padBottom;
-        const frameCenterX = centerX;
-        const frameCenterZ = centerZ + (padBottom - padTop) / 2;
-
-        // 白い壁(左右にマージン、上は左右マージンの2倍、下は見切れないよう大きく伸ばした直方体)
-        const wallMarginX = Math.max(520, frameW * 0.34);
-        const wallMarginTop = wallMarginX * 2;
+        const wallMarginX = Math.max(520, frameW * ENDING_CONFIG.WALL_SIDE_RATIO);
+        const wallMarginTop = frameH * ENDING_CONFIG.WALL_TOP_RATIO;
         const wallMarginBottom = Math.max(4000, frameH * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER);
         const wallW = frameW + wallMarginX * 2;
         const wallH = frameH + wallMarginTop + wallMarginBottom;
@@ -200,10 +196,9 @@ export class EndingScene {
         // 大きく広げすぎると雲が拡大されて見えなくなるため、最終的な引きの画角を覆う程度に合わせる
         if (this.skyImage && this.skyImage.width > 0) {
             const imgAspect = this.skyImage.width / this.skyImage.height;
-            const viewAspect = width / height;
-            const margin = ENDING_CONFIG.TOP_MARGIN;
-            const visibleH = Math.max(mazeH + margin * 2, (mazeW + margin * 2) / viewAspect) * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER;
-            const visibleW = visibleH * viewAspect;
+            const skyY = wallY + wallDepth / 2 + ENDING_CONFIG.SKY_DEPTH_OFFSET;
+            const visibleH = (layout.revealDistance + skyY) * layout.tanHalf * 2;
+            const visibleW = visibleH * (width / height);
             const pad = ENDING_CONFIG.SKY_COVER_PAD;
             let skyW = visibleW * pad;
             let skyH = skyW / imgAspect;
@@ -213,7 +208,7 @@ export class EndingScene {
             }
 
             push();
-            translate(frameCenterX, wallY + wallDepth / 2 + ENDING_CONFIG.SKY_DEPTH_OFFSET, frameCenterZ + mazeH * ENDING_CONFIG.REVEAL_OFFSET_Z_RATIO);
+            translate(frameCenterX, skyY, layout.revealZ);
             rotateX(Math.PI / 2);
             tint(255, 255 * alpha);
             texture(this.skyImage);
@@ -248,7 +243,7 @@ export class EndingScene {
         if (this.titleTexture) {
             const titleW = Math.min(frameW * 0.88, Math.max(1200, mazeW * 0.72));
             const titleH = titleW * (this.titleTexture.height / this.titleTexture.width);
-            const titleZ = bounds.maxZ + padBottom * 0.52;
+            const titleZ = bounds.minZ - padTop * 0.52;
 
             push();
             translate(centerX, -6, titleZ);
@@ -260,19 +255,36 @@ export class EndingScene {
             pop();
         }
 
-        // 4. 絵を鑑賞している男の後ろ姿(plane・位置とサイズは config.js で管理)
-        const viewerH = frameH * ENDING_CONFIG.VIEWER_HEIGHT_RATIO;
-        const viewerW = viewerH * ENDING_CONFIG.VIEWER_WIDTH_RATIO;
-        const viewerX = frameCenterX + frameW * ENDING_CONFIG.VIEWER_OFFSET_X_RATIO;
-        const viewerZ = frameCenterZ + frameH * ENDING_CONFIG.VIEWER_OFFSET_Z_RATIO;
+        pop();
+    }
+
+    // 男の後ろ姿。透過部分が奥を隠さないよう、最後に描画する
+    drawViewer(bounds) {
+        if (!bounds) return;
+
+        const layout = getEndingLayout(bounds, width / height);
+        const { fitDistance, revealDistance, tanHalf } = layout;
+        const distance = lerp(fitDistance, revealDistance, ENDING_CONFIG.VIEWER_DISTANCE_RATIO);
+        const halfH = (revealDistance - distance) * tanHalf;
+        const halfW = halfH * (width / height);
+        const img = this.viewerImage;
+        const viewerH = halfH * 2 * ENDING_CONFIG.VIEWER_SCREEN_HEIGHT;
+        const viewerW = viewerH * (img ? img.width / img.height : 0.4);
 
         push();
-        fill(VIEWER_COLOR[0], VIEWER_COLOR[1], VIEWER_COLOR[2], 255 * alpha);
-        translate(viewerX, ENDING_CONFIG.VIEWER_Y, viewerZ);
+        noStroke();
+        translate(
+            layout.centerX + halfW * ENDING_CONFIG.VIEWER_SCREEN_X,
+            -distance,
+            layout.revealZ + halfH * ENDING_CONFIG.VIEWER_SCREEN_Y
+        );
         rotateX(Math.PI / 2);
+        if (img) {
+            texture(img);
+        } else {
+            fill(...VIEWER_COLOR);  // 画像がないときの仮の板
+        }
         plane(viewerW, viewerH);
-        pop();
-
         pop();
     }
 }

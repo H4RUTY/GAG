@@ -1,7 +1,7 @@
 const PX_PER_UNIT = 3.5;  // texture pixels per world unit
 const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
-const PAPER = 250;
+const PAPER = 255;
 const INK = [30, 30, 30];
 export const PANEL_COLOR = [36, 36, 36];  // 説明文パネルの濃いグレー
 

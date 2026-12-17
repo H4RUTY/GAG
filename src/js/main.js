@@ -4,7 +4,7 @@ import { updateArt } from './art.js';
 import { initIntroModal } from './intro.js';
 import { initLeaveButton, EndingScene } from './ending.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,door_back,mouse,search';
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,door_open,mouse,search';
 
 let player;
 let maze;
@@ -19,10 +19,10 @@ let closeBtn;
 let leaveControl;
 let endingScene;
 
-// 歩いた軌跡(地面に描く太めの線 #D43438)
+// 歩いた軌跡(地面に描く太めの線・グレー)
 const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
 const TRAIL_WIDTH = 28;        // 線の太さ
-const TRAIL_COLOR = [212, 52, 56]; // #D43438
+const TRAIL_COLOR = [150, 150, 150]; // グレー #969696
 const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
 const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
 
@@ -61,20 +61,11 @@ function initCopyButton() {
                 align-items: center;
                 gap: 6px;
                 padding: 8px 12px;
-                border: 1px solid rgba(30, 30, 30, 0.2);
                 border-radius: 8px;
-                background: rgba(247, 246, 242, 0.94);
-                color: #1e1e1e;
                 font-family: monospace;
                 font-size: 12px;
                 cursor: pointer;
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-                backdrop-filter: blur(6px);
                 transition: background-color 0.15s ease, transform 0.1s ease;
-            }
-
-            #source-actions button:hover {
-                background: #ffffff;
             }
 
             #source-actions button:active {
@@ -111,16 +102,6 @@ function initCopyButton() {
                 width: 100%;
                 height: 100%;
                 border: 0;
-            }
-
-            #detail-close-btn {
-                background: #000;
-                color: #fff;
-                border-color: #fff;
-            }
-
-            #detail-close-btn:hover {
-                background: #222;
             }
 
             #detail-close-btn[hidden] {
@@ -499,12 +480,15 @@ function draw() {
 
     // 対象の絵を渡して、スポットライトで照らす
     const bounds = animating ? maze.getBounds() : null;
-    if (player.pullbackProgress > 0) {
-        endingScene.draw(bounds, player.pullbackProgress);
+    if (animating) {
+        endingScene.draw(bounds);
     }
 
     maze.draw(player.topProgress, getTargetArtwork());
     drawTrail(animating);
+    if (animating) {
+        endingScene.drawViewer(bounds);
+    }
 
     updateSourceButtons();
 }
