@@ -12,14 +12,6 @@ const ART_CHANCE = 0.7;
 const ART_CENTER_Y = 150;
 const TARGET_HALF_ANGLE = 45; // ボタンの対象にする視野(左右それぞれの角度)
 
-// 対象の絵の下で光る灯り
-const LAMP_COLOR = [0, 110, 255];
-const LAMP_HEIGHT = 25;      // 床からの高さ
-
-// 床のテクスチャ(パスは index.html からの相対指定)
-const FLOOR_IMAGE_PATH = 'img/concrete.jpg';
-const FLOOR_TILES = 4;       // 1マスに FLOOR_TILES × FLOOR_TILES 枚貼る
-
 // 軽量化の設定(単位はマス数)
 const DRAW_RADIUS = 4;       // 床と壁を描く範囲
 const ART_LOAD_RADIUS = 2;   // 絵を作って表示する範囲
@@ -30,11 +22,11 @@ const BEAM_WIDTH = 10;       // 格子1本の幅
 const BEAM_HEIGHT = 50;      // 格子1本の高さ
 const BEAM_PITCH = 200;      // 格子の間隔
 
-// 光の表現
-const SUN_SLOPE_X = -0.3;    // 1下がるごとに x 方向へずれる量
-const SUN_SLOPE_Z = -0.5;    // 1下がるごとに z 方向へずれる量
-const SHADOW_ALPHA = 55;     // 床に落ちる影の濃さ(0〜255)
-const SHAFT_ALPHA = 40;      // 差し込む光の強さ(0〜255)
+// 色と額装
+const SURFACE_SHADE = 60;    // 壁・天井の色(0〜255)
+const FLOOR_SHADE = 20;      // 床の色(上からの光が強く当たるので、壁より暗くする)
+const BOARD_DEPTH = 2;       // 絵の後ろの白い板の厚み
+const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -98,14 +90,6 @@ export class Maze {
 
         this.centerX = null;
         this.centerZ = null;
-
-        // 読み込みが終わるまでは null(その間は無地の床を描く)
-        this.floorImage = null;
-        loadImage(FLOOR_IMAGE_PATH, (img) => {
-            this.floorImage = img;
-        });
-
-        this.glowTexture = this.createGlowTexture();
 
         this.initSpawnRoom();
     }
@@ -460,8 +444,6 @@ export class Maze {
     }
 
     draw(topAmount = 0) {
-        this.wallShade = 255 * (1 - topAmount);
-
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
         const visible = topAmount > 0
             ? [...this.cells.values()]
@@ -469,20 +451,14 @@ export class Maze {
 
         this.drawFloors(visible);
 
-        // 鳥視点に切り替わると、天井と光は描かない
-        const showCeiling = topAmount < 0.05;
-
-        if (showCeiling) this.drawShadows(visible);
-
-        fill(this.wallShade);
+        fill(SURFACE_SHADE);
 
         for (const cell of visible) {
             this.drawWalls(cell);
         }
 
-        if (showCeiling) this.drawCeiling();
-
-        noLights();
+        // 天井は鳥視点に切り替わると描かない
+        if (topAmount < 0.05) this.drawCeiling();
 
         this.placedArts = [];
 
@@ -493,22 +469,11 @@ export class Maze {
             }
         }
 
-        // 半透明の光は、最後に描く
-        if (showCeiling) this.drawLightShafts(visible);
     }
 
     // すべての床を1回の描画にまとめる
     drawFloors(cells) {
-        push();
-
-        if (this.floorImage) {
-            textureMode(NORMAL);     // UV を「画像何枚分か」で指定する
-            textureWrap(REPEAT);     // 1 を超えた分は画像を繰り返す
-            texture(this.floorImage);
-        } else {
-            fill(220);
-        }
-
+        fill(FLOOR_SHADE);
         beginShape(TRIANGLES);
         normal(0, -1, 0);
 
@@ -517,23 +482,17 @@ export class Maze {
             const z0 = cell.z * CELL_SIZE;
             const x1 = x0 + CELL_SIZE;
             const z1 = z0 + CELL_SIZE;
-            const n = FLOOR_TILES;
 
-            // 三角形2枚で正方形1マス
-            vertex(x0, 0, z0, 0, 0);
-            vertex(x1, 0, z0, n, 0);
-            vertex(x1, 0, z1, n, n);
+            vertex(x0, 0, z0);
+            vertex(x1, 0, z0);
+            vertex(x1, 0, z1);
 
-            vertex(x0, 0, z0, 0, 0);
-            vertex(x1, 0, z1, n, n);
-            vertex(x0, 0, z1, 0, n);
+            vertex(x0, 0, z0);
+            vertex(x1, 0, z1);
+            vertex(x0, 0, z1);
         }
 
         endShape();
-
-        // 絵のテクスチャに影響しないように元へ戻す
-        textureWrap(CLAMP);
-        pop();
     }
 
     // 天井の格子(描画範囲の端から端まで)
@@ -544,7 +503,7 @@ export class Maze {
         const maxZ = (this.centerZ + DRAW_RADIUS + 1) * CELL_SIZE;
         const y = -WALL_HEIGHT - BEAM_HEIGHT / 2;
 
-        fill(200);
+        fill(SURFACE_SHADE);
 
         // z 方向に伸びる格子を、x 方向に並べる
         for (let x = Math.ceil(minX / BEAM_PITCH) * BEAM_PITCH; x <= maxX; x += BEAM_PITCH) {
@@ -563,106 +522,6 @@ export class Maze {
         }
     }
 
-    // 格子1方向分の影が [min, max] に落ちる区間の一覧
-    shadowRanges(min, max, slope) {
-        const a = slope * WALL_HEIGHT;
-        const b = slope * (WALL_HEIGHT + BEAM_HEIGHT);
-        const start = Math.min(a, b) - BEAM_WIDTH / 2;
-        const end = Math.max(a, b) + BEAM_WIDTH / 2;
-        const ranges = [];
-
-        for (
-            let k = Math.floor((min - end) / BEAM_PITCH);
-            k * BEAM_PITCH + start < max;
-            k++
-        ) {
-            const from = Math.max(min, k * BEAM_PITCH + start);
-            const to = Math.min(max, k * BEAM_PITCH + end);
-
-            if (from < to) ranges.push([from, to]);
-        }
-
-        return ranges;
-    }
-
-    drawShadows(cells) {
-        const y = -1;  // 床より少しだけ上
-
-        const quad = (x0, z0, x1, z1) => {
-            vertex(x0, y, z0);
-            vertex(x1, y, z0);
-            vertex(x1, y, z1);
-
-            vertex(x0, y, z0);
-            vertex(x1, y, z1);
-            vertex(x0, y, z1);
-        };
-
-        push();
-        noLights();
-        fill(0, 0, 20, SHADOW_ALPHA);
-        beginShape(TRIANGLES);
-
-        for (const cell of cells) {
-            const x0 = cell.x * CELL_SIZE;
-            const z0 = cell.z * CELL_SIZE;
-            const x1 = x0 + CELL_SIZE;
-            const z1 = z0 + CELL_SIZE;
-
-            for (const [from, to] of this.shadowRanges(x0, x1, SUN_SLOPE_X)) {
-                quad(from, z0, to, z1);
-            }
-
-            for (const [from, to] of this.shadowRanges(z0, z1, SUN_SLOPE_Z)) {
-                quad(x0, from, x1, to);
-            }
-        }
-
-        endShape();
-        pop();
-    }
-
-    // 格子の間から斜めに差し込む光。上が明るく、床に向かって消える
-    drawLightShafts(cells) {
-        const top = -WALL_HEIGHT;
-        const shift = SUN_SLOPE_X * WALL_HEIGHT;
-
-        push();
-        noLights();
-        drawingContext.depthMask(false);  // 奥の光や絵を隠さないようにする
-        beginShape(TRIANGLES);
-
-        const corner = (x, y, z, alpha) => {
-            fill(255, 214, 140, alpha);
-            vertex(x, y, z);
-        };
-
-        for (const cell of cells) {
-            const x0 = cell.x * CELL_SIZE;
-            const z0 = cell.z * CELL_SIZE;
-            const z1 = z0 + CELL_SIZE;
-
-            // 格子の中間の位置に、光の帯を置く
-            for (
-                let x = Math.ceil((x0 - BEAM_PITCH / 2) / BEAM_PITCH) * BEAM_PITCH + BEAM_PITCH / 2;
-                x < x0 + CELL_SIZE;
-                x += BEAM_PITCH
-            ) {
-                corner(x, top, z0, SHAFT_ALPHA);
-                corner(x, top, z1, SHAFT_ALPHA);
-                corner(x + shift, 0, z1, 0);
-
-                corner(x, top, z0, SHAFT_ALPHA);
-                corner(x + shift, 0, z1, 0);
-                corner(x + shift, 0, z0, 0);
-            }
-        }
-
-        endShape();
-        drawingContext.depthMask(true);
-        pop();
-    }
-
     drawWalls(cell) {
         const x0 = cell.x * CELL_SIZE;
         const z0 = cell.z * CELL_SIZE;
@@ -670,8 +529,6 @@ export class Maze {
         const y = -WALL_HEIGHT / 2;
         const half = CELL_SIZE / 2;
         const length = CELL_SIZE + WALL_THICKNESS;
-
-        fill(this.wallShade);
 
         if (!cell.open.N) {
             this.drawBox(
@@ -839,81 +696,16 @@ export class Maze {
         return bestArt;
     }
 
-    // 中心が濃く、外側に向かって透明になる光のにじみ
-    createGlowTexture() {
-        const size = 128;
-        const half = size / 2;
-        const pg = createGraphics(size, size);
-
-        pg.pixelDensity(1);
-        pg.clear();
-
-        const context = pg.drawingContext;
-        const rgb = LAMP_COLOR.join(',');
-        const gradient = context.createRadialGradient(half, half, 0, half, half, half);
-
-        gradient.addColorStop(0, `rgba(${rgb},0.9)`);
-        gradient.addColorStop(0.4, `rgba(${rgb},0.4)`);
-        gradient.addColorStop(1, `rgba(${rgb},0)`);
-
-        context.fillStyle = gradient;
-        context.fillRect(0, 0, size, size);
-
-        return pg;
-    }
-
-    // 対象の絵の真下に青い灯りを描く(draw() の後に呼ぶ)
-    drawTargetLight(targetArt) {
-        const item = this.placedArts.find((p) => p.art === targetArt);
-
-        if (!item) return;
-
-        push();
-        noLights();
-        noStroke();
-
-        translate(item.x, 0, item.z);
-        rotateY(item.rotY);
-        translate(item.artOffset, 0, 0);
-
-        // 灯りの本体
-        push();
-        translate(0, -LAMP_HEIGHT, 5);
-        fill(...LAMP_COLOR);
-        sphere(6);
-        pop();
-
-        texture(this.glowTexture);
-
-        // 壁に映る光
-        push();
-        translate(0, -LAMP_HEIGHT, 0.8);
-        plane(160, 48);
-        pop();
-
-        // 床に落ちる光
-        push();
-        translate(0, -1, 40);
-        rotateX(HALF_PI);
-        plane(180, 100);
-        pop();
-
-        pop();
-    }
-
     drawArt(cell) {
         for (const { art, dir } of this.artsOn(cell)) {
             const place = artPlacement(cell, dir);
 
-            const item = {
+            this.placedArts.push({
                 art,
                 x: place.x,
                 z: place.z,
-                rotY: place.rotY,
-                artOffset: 0  // 壁の中心から絵の中心までの横のずれ
-            };
-
-            this.placedArts.push(item);
+                rotY: place.rotY
+            });
 
             if (!art.isLoaded) continue;
 
@@ -938,8 +730,6 @@ export class Maze {
 
             const leftEdge = -groupW * fitScale / 2;
 
-            item.artOffset = leftEdge + artW / 2;
-
             push();
 
             translate(
@@ -953,12 +743,17 @@ export class Maze {
             // Artwork on the left.
             push();
 
-            translate(
-                leftEdge + artW / 2,
-                0,
-                0
+            // 原点は壁面から1手前。板の背面を壁に合わせる
+            translate(leftEdge + artW / 2, 0, BOARD_DEPTH / 2 - 1);
+
+            fill(255);
+            box(
+                artW + BOARD_MARGIN * 2,
+                artH + BOARD_MARGIN * 2,
+                BOARD_DEPTH
             );
 
+            translate(0, 0, BOARD_DEPTH / 2 + 0.5);
             texture(art.texture);
             plane(artW, artH);
 
