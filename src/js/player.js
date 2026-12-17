@@ -1,12 +1,10 @@
 import { CELL_SIZE } from './maze.js';
+import { ENDING_CONFIG } from './config.js';
 
 const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
 const MOVE_SPEED = 500;          // units per second
 const PLAYER_RADIUS = 35;        // collision radius in world units
 const MOUSE_SENSITIVITY = 0.002;
-const TOP_DURATION = 1.5;        // seconds for phase 1: first-person -> ortho top view
-const ENDING_HOLD = 0.6;         // pause on full maze before pulling back
-const PULLBACK_DURATION = 3.0;   // seconds for phase 2: pull back in -y direction
 const SPAWN_SPIN_DURATION = 4;   // seconds for the initial 360-degree look-around
 const FOV = Math.PI / 3;
 
@@ -132,12 +130,12 @@ export class Player {
             this.endingElapsed += dt;
 
             // Phase 1: lift into ortho bird's-eye view
-            this.topProgress = Math.min(1, this.endingElapsed / TOP_DURATION);
+            this.topProgress = Math.min(1, this.endingElapsed / ENDING_CONFIG.TOP_DURATION);
 
             // Phase 2: pull back in -y direction to reveal the framed maze & viewer
-            const pullbackStart = TOP_DURATION + ENDING_HOLD;
+            const pullbackStart = ENDING_CONFIG.TOP_DURATION + ENDING_CONFIG.HOLD_DURATION;
             if (this.endingElapsed > pullbackStart) {
-                const rawP = Math.min(1, (this.endingElapsed - pullbackStart) / PULLBACK_DURATION);
+                const rawP = Math.min(1, (this.endingElapsed - pullbackStart) / ENDING_CONFIG.PULLBACK_DURATION);
                 this.pullbackProgress = easeInOutCubic(rawP);
             }
             return;
@@ -194,7 +192,7 @@ export class Player {
         }
 
         // Top-view geometry.
-        const margin = 200;
+        const margin = ENDING_CONFIG.TOP_MARGIN;
         const centerX = (bounds.minX + bounds.maxX) / 2;
         const centerZ = (bounds.minZ + bounds.maxZ) / 2;
         const sizeX = bounds.maxX - bounds.minX + margin * 2;
@@ -205,7 +203,7 @@ export class Player {
 
         // Phase 2: 引きの演出(y軸マイナス方向へ引いて額縁・タイトル・男の後ろ姿を見せる)
         const pb = this.pullbackProgress;
-        const revealHalfH = baseHalfH * 5;
+        const revealHalfH = baseHalfH * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER;
         const targetHalfH = lerp(baseHalfH, revealHalfH, pb);
         const startHalfH = Math.min(baseHalfH, CELL_SIZE * 0.75);
 
@@ -219,7 +217,7 @@ export class Player {
         ortho(-currentHalfW, currentHalfW, -currentHalfH, currentHalfH, -clipDepth, clipDepth);
 
         // 2. アニメーションで上(y軸マイナス方向)まで持っていく
-        const targetOffsetZ = lerp(0, (bounds.maxZ - bounds.minZ) * 0.14, pb);
+        const targetOffsetZ = lerp(0, (bounds.maxZ - bounds.minZ) * ENDING_CONFIG.REVEAL_OFFSET_Z_RATIO, pb);
         const topEye = [centerX, -eyeHeightY, centerZ + targetOffsetZ];
         const topTarget = [centerX, 0, centerZ + targetOffsetZ];
 

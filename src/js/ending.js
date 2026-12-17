@@ -1,3 +1,5 @@
+import { ENDING_CONFIG } from './config.js';
+
 const MONTHS = [
     'Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.',
     'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.',
@@ -107,6 +109,8 @@ export class EndingScene {
         this.titleTexture = null;
         this.skyImage = null;
         this.skyLoading = false;
+        this.plasterImage = null;
+        this.plasterLoading = false;
     }
 
     prepare() {
@@ -124,6 +128,19 @@ export class EndingScene {
                 },
                 () => {
                     // 画像読み込み失敗時も他の要素の描画は継続する
+                }
+            );
+        }
+
+        if (!this.plasterLoading) {
+            this.plasterLoading = true;
+            loadImage(
+                'img/plaster.png',
+                (img) => {
+                    this.plasterImage = img;
+                },
+                () => {
+                    // 画像読み込み失敗時は白の単色壁のまま描画を継続する
                 }
             );
         }
@@ -166,10 +183,10 @@ export class EndingScene {
         const frameCenterX = centerX;
         const frameCenterZ = centerZ + (padBottom - padTop) / 2;
 
-        // 白い壁(左右にマージンを設け、上下は画面から見切れないよう大きく伸ばした直方体)
+        // 白い壁(左右にマージン、上は左右マージンの2倍、下は見切れないよう大きく伸ばした直方体)
         const wallMarginX = Math.max(520, frameW * 0.34);
-        const wallMarginTop = Math.max(4000, frameH * 3.0);
-        const wallMarginBottom = Math.max(4000, frameH * 3.0);
+        const wallMarginTop = wallMarginX * 2;
+        const wallMarginBottom = Math.max(4000, frameH * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER);
         const wallW = frameW + wallMarginX * 2;
         const wallH = frameH + wallMarginTop + wallMarginBottom;
         const wallDepth = 160;
@@ -184,9 +201,10 @@ export class EndingScene {
         if (this.skyImage && this.skyImage.width > 0) {
             const imgAspect = this.skyImage.width / this.skyImage.height;
             const viewAspect = width / height;
-            const visibleH = Math.max(mazeH + 400, (mazeW + 400) / viewAspect) * 5;
+            const margin = ENDING_CONFIG.TOP_MARGIN;
+            const visibleH = Math.max(mazeH + margin * 2, (mazeW + margin * 2) / viewAspect) * ENDING_CONFIG.REVEAL_ZOOM_MULTIPLIER;
             const visibleW = visibleH * viewAspect;
-            const pad = 1.15;
+            const pad = ENDING_CONFIG.SKY_COVER_PAD;
             let skyW = visibleW * pad;
             let skyH = skyW / imgAspect;
             if (skyH < visibleH * pad) {
@@ -195,7 +213,7 @@ export class EndingScene {
             }
 
             push();
-            translate(frameCenterX, wallY + wallDepth / 2 + 2400, frameCenterZ + mazeH * 0.14);
+            translate(frameCenterX, wallY + wallDepth / 2 + ENDING_CONFIG.SKY_DEPTH_OFFSET, frameCenterZ + mazeH * ENDING_CONFIG.REVEAL_OFFSET_Z_RATIO);
             rotateX(Math.PI / 2);
             tint(255, 255 * alpha);
             texture(this.skyImage);
@@ -204,11 +222,18 @@ export class EndingScene {
             pop();
         }
 
-        // 1. アートワークを飾る有限サイズの白い壁(直方体)
+        // 1. アートワークを飾る有限サイズの白い壁(直方体・img/plaster.png)
         push();
-        fill(WALL_COLOR[0], WALL_COLOR[1], WALL_COLOR[2], 255 * alpha);
         translate(frameCenterX, wallY, wallCenterZ);
-        box(wallW, wallDepth, wallH);
+        if (this.plasterImage && this.plasterImage.width > 0) {
+            tint(255, 255 * alpha);
+            texture(this.plasterImage);
+            box(wallW, wallDepth, wallH);
+            noTint();
+        } else {
+            fill(WALL_COLOR[0], WALL_COLOR[1], WALL_COLOR[2], 255 * alpha);
+            box(wallW, wallDepth, wallH);
+        }
         pop();
 
         // 2. 額縁の背景パネル(迷路の床 y=0 のすぐ後ろ)
@@ -235,16 +260,16 @@ export class EndingScene {
             pop();
         }
 
-        // 4. 絵を鑑賞している男の後ろ姿(直方体のプレースホルダー・カメラ側 y軸マイナス方向へ移動)
-        const viewerH = frameH * 0.62;
-        const viewerW = viewerH * 0.38;
-        const viewerD = 140;
-        const viewerX = frameCenterX - frameW * 0.42;
-        const viewerZ = frameCenterZ + frameH * 0.38;
+        // 4. 絵を鑑賞している男の後ろ姿(直方体のプレースホルダー・位置とサイズは config.js で管理)
+        const viewerH = frameH * ENDING_CONFIG.VIEWER_HEIGHT_RATIO;
+        const viewerW = viewerH * ENDING_CONFIG.VIEWER_WIDTH_RATIO;
+        const viewerD = ENDING_CONFIG.VIEWER_DEPTH;
+        const viewerX = frameCenterX + frameW * ENDING_CONFIG.VIEWER_OFFSET_X_RATIO;
+        const viewerZ = frameCenterZ + frameH * ENDING_CONFIG.VIEWER_OFFSET_Z_RATIO;
 
         push();
         fill(VIEWER_COLOR[0], VIEWER_COLOR[1], VIEWER_COLOR[2], 255 * alpha);
-        translate(viewerX, -1800, viewerZ);
+        translate(viewerX, ENDING_CONFIG.VIEWER_Y, viewerZ);
         box(viewerW, viewerD, viewerH);
         pop();
 
