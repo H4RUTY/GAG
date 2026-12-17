@@ -233,7 +233,8 @@ export function initIntroModal(onDismiss) {
     const enterBtn = document.createElement('button');
     enterBtn.id = 'intro-enter-btn';
     enterBtn.type = 'button';
-    enterBtn.textContent = 'ENTER';
+    enterBtn.textContent = 'ENTER (↵)';
+    enterBtn.setAttribute('aria-keyshortcuts', 'Enter');
 
     modal.append(columns, enterBtn);
     document.body.appendChild(modal);

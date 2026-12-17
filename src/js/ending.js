@@ -100,9 +100,10 @@ export function initLeaveButton(onLeave) {
     icon.textContent = 'door_open';
 
     const label = document.createElement('span');
-    label.textContent = 'Leave';
+    label.textContent = 'Leave (L)';
 
     btn.append(icon, label);
+    btn.setAttribute('aria-keyshortcuts', 'L');
     document.body.appendChild(btn);
 
     // ボタンを押したときに視点ドラッグが始まらないようにする
@@ -118,13 +119,30 @@ export function initLeaveButton(onLeave) {
         if (onLeave) onLeave();
     });
 
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+
+        if (isReentry) {
+            if (e.code !== 'Enter') return;
+            e.preventDefault();
+            btn.click();
+            return;
+        }
+
+        if (getComputedStyle(btn).display === 'none') return;
+        if (e.code !== 'KeyL') return;
+        e.preventDefault();
+        btn.click();
+    });
+
     return {
         // Leave と同じ位置のボタンを Re-entry に切り替えて表示する
         showReentry() {
             if (isReentry) return;
             isReentry = true;
             btn.title = 'Re-enter the gallery';
-            label.textContent = 'Re-entry';
+            label.textContent = 'Re-entry (↵)';
+            btn.setAttribute('aria-keyshortcuts', 'Enter');
             btn.style.display = 'inline-flex';
         },
         show() {

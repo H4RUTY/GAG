@@ -119,10 +119,11 @@ function initCopyButton() {
     copyIcon.textContent = 'content_copy';
 
     copyLabel = document.createElement('span');
-    copyLabel.textContent = 'Copy Source';
+    copyLabel.textContent = 'Copy Source (C)';
 
     copyBtn.appendChild(copyIcon);
     copyBtn.appendChild(copyLabel);
+    copyBtn.setAttribute('aria-keyshortcuts', 'C');
     const actions = document.createElement('div');
     sourceActions = actions;
     actions.style.display = 'none';
@@ -168,8 +169,18 @@ function initCopyButton() {
 
         copyResetTimer = setTimeout(() => {
             copyIcon.textContent = 'content_copy';
-            copyLabel.textContent = 'Copy Source';
+            copyLabel.textContent = 'Copy Source (C)';
         }, UI_CONFIG.COPY_RESET_MS);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (!detailModal || !detailModal.hidden) return;
+        if (getComputedStyle(actions).display === 'none') return;
+        if (e.code !== 'KeyC') return;
+
+        e.preventDefault();
+        copyBtn.click();
     });
 }
 
@@ -184,9 +195,10 @@ function initDetailView(actions) {
     icon.textContent = 'search';
 
     const label = document.createElement('span');
-    label.textContent = 'View in Detail';
+    label.textContent = 'View in Detail (V)';
 
     detailBtn.append(icon, label);
+    detailBtn.setAttribute('aria-keyshortcuts', 'V');
     actions.appendChild(detailBtn);
     detailBtn.addEventListener('click', openDetailView);
 
@@ -203,6 +215,7 @@ function initDetailView(actions) {
     closeLabel.textContent = 'Close (Esc)';
 
     closeBtn.append(closeIcon, closeLabel);
+    closeBtn.setAttribute('aria-keyshortcuts', 'Escape');
     closeBtn.hidden = true;
     closeBtn.addEventListener('click', closeDetailView);
     actions.appendChild(closeBtn);
@@ -216,18 +229,40 @@ function initDetailView(actions) {
     // モーダル表示中は、キー操作をゲームに渡さない
     window.addEventListener('keydown', (e) => {
         if (detailModal.hidden) return;
+        if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 
         e.stopPropagation();
 
-        if (e.code === 'Escape') closeDetailView();
+        if (e.code === 'Escape') {
+            e.preventDefault();
+            closeDetailView();
+        }
+        if (e.code === 'KeyC') {
+            e.preventDefault();
+            if (!copyBtn.hidden) copyBtn.click();
+        }
     }, true);
+
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (!detailModal.hidden) return;
+        if (detailBtn.hidden || getComputedStyle(detailBtn).display === 'none') return;
+        if (e.code !== 'KeyV') return;
+
+        e.preventDefault();
+        detailBtn.click();
+    });
 
     // iframe 内で Esc が押された場合
     window.addEventListener('message', (e) => {
         const frame = detailModal.querySelector('iframe');
 
-        if (frame && e.source === frame.contentWindow && e.data === 'close-detail') {
+        if (!frame || e.source !== frame.contentWindow) return;
+
+        if (e.data === 'close-detail') {
             closeDetailView();
+        } else if (e.data === 'copy-detail') {
+            copyBtn.click();
         }
     });
 }
@@ -242,7 +277,12 @@ function openDetailView() {
         '<style>body { margin: 0; overflow: hidden; font-weight: 300; }' +
         'h3 { margin-bottom: 16px; font-family: sans-serif; font-weight: 300; }</style>' +
         '<script>addEventListener("keydown", (e) => {' +
+        'if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;' +
         'if (e.code === "Escape") parent.postMessage("close-detail", "*");' +
+        'else if (e.code === "KeyC") {' +
+        'e.preventDefault();' +
+        'parent.postMessage("copy-detail", "*");' +
+        '}' +
         '});<\/script>';
 
     const frame = document.createElement('iframe');
