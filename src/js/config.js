@@ -58,7 +58,7 @@ export const TRAIL_CONFIG = {
     WIDTH: 56,
     COLOR: [150, 150, 150],
     Y: -1.5,
-    MAX_POINTS: 1500,
+    MAX_POINTS: 3000,
 };
 
 // ボタン、モーダル、外部フォントなどのUIリソース
