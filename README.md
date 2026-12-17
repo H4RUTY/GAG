@@ -9,3 +9,9 @@
 - `src/js/art.js` - 作品の生成、テクスチャ、コピー用ソース
 - `src/js/ending.js` - エンディングの額縁、タイトル、鑑賞者
 - `src/js/intro.js` - 操作説明モーダル
+
+## リファレンス
+
+- https://gallerist3d.com/
+- https://generateme.wordpress.com/2016/04/11/folds/
+- https://www.artsy.net/artwork/rene-magritte-la-decalcomanie
