@@ -518,7 +518,7 @@ function makeStandaloneHTML(config, title) {
         <title>Generative Art</title>
         <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
-        <body style="background-color: #000; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace;">
+        <body style="background-color: #000; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
         <script>
         (() => {
         const CONFIG = ${serialized};
@@ -625,14 +625,14 @@ function makeCodePanel(pseudoLines, title) {
     const codeLeading = 16;
     const bottomMargin = 24;
 
-    measureContext.font = `${titleFontSize}px ${TITLE_FONT}`;
+    measureContext.font = `300 ${titleFontSize}px ${TITLE_FONT}`;
     const titleLines = wrapByWidth(title, innerWidth);
 
     const titleTopY = 30;
     const headerBottomY = titleTopY + (titleLines.length - 1) * titleLeading + 14;
     const codeTopY = headerBottomY + headerGap + codeFontSize * 0.5;
 
-    measureContext.font = `${codeFontSize}px ${CODE_FONT}`;
+    measureContext.font = `300 ${codeFontSize}px ${CODE_FONT}`;
     const codeColumns = Math.max(16, Math.floor(innerWidth / measureContext.measureText('M').width));
     const lines = [];
 
@@ -655,6 +655,7 @@ function makeCodePanel(pseudoLines, title) {
     pg.noStroke();
     pg.fill(0);
     pg.textFont(TITLE_FONT);
+    pg.textWeight(300);
     pg.textSize(titleFontSize);
 
     for (let i = 0; i < titleLines.length; i++) {
@@ -666,6 +667,7 @@ function makeCodePanel(pseudoLines, title) {
     pg.noStroke();
     pg.fill(0);
     pg.textFont(CODE_FONT);
+    pg.textWeight(300);
     pg.textSize(codeFontSize);
 
     for (let i = 0; i < lines.length; i++) {

@@ -12,9 +12,8 @@ function injectStyles() {
             background: rgba(18, 20, 26, 0.56);
             backdrop-filter: blur(18px);
             -webkit-backdrop-filter: blur(18px);
-            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
             color: #ffffff;
-            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+            font-weight: 300;
         }
 
         #source-actions button:hover,
@@ -96,7 +95,7 @@ function injectStyles() {
             border: 1px solid rgba(255, 255, 255, 0.28);
             color: #ffffff;
             font-size: clamp(1rem, 2.3vw, 1.55rem);
-            font-weight: 400;
+            font-weight: 300;
             line-height: 1;
             user-select: none;
         }
@@ -117,7 +116,7 @@ function injectStyles() {
             color: #ffffff;
             font-family: sans-serif;
             font-size: clamp(0.95rem, 1.8vw, 1.2rem);
-            font-weight: 400;
+            font-weight: 300;
             line-height: 1.4;
             letter-spacing: 0.18em;
             white-space: nowrap;

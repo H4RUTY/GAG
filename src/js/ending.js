@@ -82,13 +82,13 @@ export function initLeaveButton(onLeave) {
 
             #leave-btn .material-symbols-outlined {
                 font-family: 'Material Symbols Outlined';
-                font-weight: normal;
+                font-weight: 300;
                 font-style: normal;
                 font-size: 24px;
                 line-height: 1;
                 display: inline-block;
                 white-space: nowrap;
-                font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+                font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
             }
         `;
         document.head.appendChild(style);
@@ -112,12 +112,26 @@ export function initLeaveButton(onLeave) {
 
     // ボタンを押したときに視点ドラッグが始まらないようにする
     btn.addEventListener('mousedown', (e) => e.stopPropagation());
+    let isReentry = false;
+
     btn.addEventListener('click', () => {
+        if (isReentry) {
+            window.location.reload();
+            return;
+        }
         btn.style.display = 'none';
         if (onLeave) onLeave();
     });
 
     return {
+        // Leave と同じ位置のボタンを Re-entry に切り替えて表示する
+        showReentry() {
+            if (isReentry) return;
+            isReentry = true;
+            btn.title = 'Re-enter the gallery';
+            label.textContent = 'Re-entry';
+            btn.style.display = 'inline-flex';
+        },
         show() {
             btn.style.display = 'inline-flex';
         },
@@ -161,6 +175,7 @@ export class EndingScene {
         pg.noStroke();
         pg.fill(43);  // #2B2B2B
         pg.textFont('monospace');
+        pg.textWeight(300);
         pg.textSize(44);
         pg.textAlign(CENTER, CENTER);
         pg.text(text, w / 2, h / 2);

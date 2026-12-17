@@ -74,7 +74,8 @@ function initCopyButton() {
 
             #source-actions button .material-symbols-outlined {
                 font-family: 'Material Symbols Outlined';
-                font-weight: normal;
+                font-weight: 300;
+                font-variation-settings: 'wght' 300;
                 font-style: normal;
                 font-size: 18px;
                 line-height: 1;
@@ -234,8 +235,8 @@ function openDetailView() {
 
     // 表示用にだけ、余白の調整と Esc キーの通知を追加する
     const extra =
-        '<style>body { margin: 0; overflow: hidden; }' +
-        'h3 { margin-bottom: 16px; font-family: sans-serif; }</style>' +
+        '<style>body { margin: 0; overflow: hidden; font-weight: 300; }' +
+        'h3 { margin-bottom: 16px; font-family: sans-serif; font-weight: 300; }</style>' +
         '<script>addEventListener("keydown", (e) => {' +
         'if (e.code === "Escape") parent.postMessage("close-detail", "*");' +
         '});<\/script>';
@@ -492,6 +493,11 @@ function draw() {
     }
 
     updateSourceButtons();
+
+    // 引きのアニメーションが終わったら Re-entry ボタンを表示する
+    if (player.pullbackProgress >= 1) {
+        leaveControl.showReentry();
+    }
 }
 
 function windowResized() {
