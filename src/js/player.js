@@ -4,9 +4,17 @@ const EYE_HEIGHT = 160;          // y = -EYE_HEIGHT
 const MOVE_SPEED = 500;          // units per second
 const PLAYER_RADIUS = 35;        // collision radius in world units
 const MOUSE_SENSITIVITY = 0.002;
-const TOP_DURATION = 1.5;        // seconds for the camera transition
+const TOP_DURATION = 1.5;        // seconds for phase 1: first-person -> ortho top view
+const ENDING_HOLD = 0.6;         // pause on full maze before pulling back
+const PULLBACK_DURATION = 3.0;   // seconds for phase 2: pull back in -y direction
 const SPAWN_SPIN_DURATION = 4;   // seconds for the initial 360-degree look-around
 const FOV = Math.PI / 3;
+
+function easeInOutCubic(t) {
+    return t < 0.5
+        ? 4 * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 function easeOutQuint(t) {
     return 1 - Math.pow(1 - t, 3);
@@ -21,44 +29,49 @@ export class Player {
         this.yaw = this.baseYaw;  // 0: looking toward -z
         this.pitch = 0;           // positive = looking down
         this.keys = new Set();
-        this.topView = false;
-        this.topProgress = 0;     // 0 = first person, 1 = top view
+
+        this.endingActive = false;
+        this.endingElapsed = 0;
+        this.topProgress = 0;      // 0 = first person, 1 = bird's-eye view
+        this.pullbackProgress = 0; // 0 = maze fits screen, 1 = pulled back gallery reveal
 
         this.spawnSpinElapsed = 0;
         this.spawnSpinActive = true;
 
         window.addEventListener('keydown', (e) => {
-            if (this.spawnSpinActive) return;
+            if (this.spawnSpinActive || this.endingActive) return;
             this.keys.add(e.code);
-            if (e.code === 'KeyT' && !e.repeat) {
-                this.topView = !this.topView;
-            }
         });
 
         window.addEventListener('keyup', (e) => {
-            if (this.spawnSpinActive) {
-                this.keys.delete(e.code);
-                return;
-            }
             this.keys.delete(e.code);
         });
 
         this.dragging = false;
 
         window.addEventListener('mousedown', () => {
-            if (this.spawnSpinActive) return;
+            if (this.spawnSpinActive || this.endingActive) return;
             this.dragging = true;
         });
         window.addEventListener('mouseup', () => { this.dragging = false; });
 
         document.addEventListener('mousemove', (e) => {
-            if (this.spawnSpinActive) return;
+            if (this.spawnSpinActive || this.endingActive) return;
             if (!this.dragging) return;
             this.yaw -= e.movementX * MOUSE_SENSITIVITY;
             this.pitch -= e.movementY * MOUSE_SENSITIVITY;
             const limit = Math.PI / 2 - 0.01;
             this.pitch = Math.max(-limit, Math.min(limit, this.pitch));
         });
+    }
+
+    startEnding() {
+        if (this.endingActive) return;
+        this.endingActive = true;
+        this.endingElapsed = 0;
+        this.keys.clear();
+        this.dragging = false;
+        this.spawnSpinActive = false;
     }
 
     updateSpawnSpin(dt) {
@@ -113,21 +126,29 @@ export class Player {
     update(dt, colliders = []) {
         dt = Math.min(dt, 0.1);  // avoid a huge jump after a tab switch
 
-        if (this.spawnSpinActive) {
+        if (this.endingActive) {
             this.keys.clear();
             this.dragging = false;
-            this.topView = false;
-            this.updateSpawnSpin(dt);
-            this.resolveCollisions(colliders);
+            this.endingElapsed += dt;
+
+            // Phase 1: lift into ortho bird's-eye view
+            this.topProgress = Math.min(1, this.endingElapsed / TOP_DURATION);
+
+            // Phase 2: pull back in -y direction to reveal the framed maze & viewer
+            const pullbackStart = TOP_DURATION + ENDING_HOLD;
+            if (this.endingElapsed > pullbackStart) {
+                const rawP = Math.min(1, (this.endingElapsed - pullbackStart) / PULLBACK_DURATION);
+                this.pullbackProgress = easeInOutCubic(rawP);
+            }
             return;
         }
 
-        const target = this.topView ? 1 : 0;
-        const step = dt / TOP_DURATION;
-        if (this.topProgress < target) {
-            this.topProgress = Math.min(target, this.topProgress + step);
-        } else if (this.topProgress > target) {
-            this.topProgress = Math.max(target, this.topProgress - step);
+        if (this.spawnSpinActive) {
+            this.keys.clear();
+            this.dragging = false;
+            this.updateSpawnSpin(dt);
+            this.resolveCollisions(colliders);
+            return;
         }
 
         // Movement is horizontal only, so pitch is ignored here.
@@ -150,9 +171,7 @@ export class Player {
             this.z += (moveZ / length) * MOVE_SPEED * dt;
         }
 
-        if (!this.topView) {
-            this.resolveCollisions(colliders);
-        }
+        this.resolveCollisions(colliders);
     }
 
     // bounds can be null while topProgress is 0.
@@ -181,18 +200,28 @@ export class Player {
         const sizeX = bounds.maxX - bounds.minX + margin * 2;
         const sizeZ = bounds.maxZ - bounds.minZ + margin * 2;
         const aspect = width / height;
-        const halfH = Math.max(sizeZ, sizeX / aspect) / 2;
-        const height3d = halfH / Math.tan(FOV / 2);
+        const baseHalfH = Math.max(sizeZ, sizeX / aspect) / 2;
+        const baseHeight3d = baseHalfH / Math.tan(FOV / 2);
+
+        // Phase 2: 引きの演出(y軸マイナス方向へ引いて額縁・タイトル・男の後ろ姿を見せる)
+        const pb = this.pullbackProgress;
+        const revealHalfH = baseHalfH * 1.95;
+        const targetHalfH = lerp(baseHalfH, revealHalfH, pb);
+        const startHalfH = Math.min(baseHalfH, CELL_SIZE * 0.75);
+
+        // 平行投影では距離で見え方の大きさが変わらないため、farクリップを超えない高さに抑える
+        const eyeHeightY = Math.max(2000, baseHeight3d);
+        const clipDepth = Math.max(50000, eyeHeightY * 2.5);
 
         // 1. 先にカメラを ortho() に切り替える
-        const startHalfH = Math.min(halfH, CELL_SIZE * 0.75);
-        const currentHalfH = lerp(startHalfH, halfH, t);
+        const currentHalfH = lerp(startHalfH, targetHalfH, t);
         const currentHalfW = currentHalfH * aspect;
-        ortho(-currentHalfW, currentHalfW, -currentHalfH, currentHalfH, -20000, 20000);
+        ortho(-currentHalfW, currentHalfW, -currentHalfH, currentHalfH, -clipDepth, clipDepth);
 
-        // 2. アニメーションで上まで持っていく
-        const topEye = [centerX, -height3d, centerZ];
-        const topTarget = [centerX, 0, centerZ];
+        // 2. アニメーションで上(y軸マイナス方向)まで持っていく
+        const targetOffsetZ = lerp(0, (bounds.maxZ - bounds.minZ) * 0.14, pb);
+        const topEye = [centerX, -eyeHeightY, centerZ + targetOffsetZ];
+        const topTarget = [centerX, 0, centerZ + targetOffsetZ];
 
         const ex = lerp(fpEye[0], topEye[0], t);
         const ey = lerp(fpEye[1], topEye[1], t);

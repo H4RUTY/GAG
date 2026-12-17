@@ -2,8 +2,9 @@ import { Player } from './player.js';
 import { Maze, CELL_SIZE, FLOOR_SHADE } from './maze.js';
 import { updateArt } from './art.js';
 import { initIntroModal } from './intro.js';
+import { initLeaveButton, EndingScene } from './ending.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,mouse,search';
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,door_back,mouse,search';
 
 let player;
 let maze;
@@ -15,6 +16,8 @@ let detailBtn;
 let detailModal;
 let sourceActions;
 let closeBtn;
+let leaveControl;
+let endingScene;
 
 // 歩いた軌跡(地面に描く青いグラデーションの丸)
 const TRAIL_SPACING = 12;      // 何ユニット動くごとに点を追加するか
@@ -283,8 +286,8 @@ function closeDetailView() {
 }
 
 function getTargetArtwork() {
-    // 鳥視点のあいだは対象なし
-    if (!maze || !player || player.topProgress > 0) return null;
+    // エンディング中は対象なし
+    if (!maze || !player || player.endingActive || player.topProgress > 0) return null;
 
     return maze.getTargetArtwork(player.x, player.z, player.yaw);
 }
@@ -312,7 +315,7 @@ function initTrailTexture() {
 }
 
 function updateTrail() {
-    if (player.spawnSpinActive || player.topView) return;
+    if (player.spawnSpinActive || player.endingActive) return;
 
     const last = trail[trail.length - 1];
     if (!last || Math.hypot(player.x - last.x, player.z - last.z) >= TRAIL_SPACING) {
@@ -361,9 +364,16 @@ function setup() {
 
     initTrailTexture();
     initCopyButton();
+    endingScene = new EndingScene();
+    leaveControl = initLeaveButton(() => {
+        if (!detailModal.hidden) closeDetailView();
+        sourceActions.style.display = 'none';
+        player.startEnding();
+    });
     initIntroModal(() => {
         player.keys.clear();
         player.dragging = false;
+        leaveControl.show();
     });
 }
 
@@ -378,7 +388,10 @@ function draw() {
 
     const animating = player.topProgress > 0;
 
-    background(animating ? FLOOR_SHADE : 20);
+    const bgShade = player.pullbackProgress > 0
+        ? lerp(FLOOR_SHADE, 255, player.pullbackProgress)
+        : (animating ? FLOOR_SHADE : 20);
+    background(bgShade);
     noStroke();
 
     // 鳥視点では背景と床の色を一致させるため環境光を最大にする
@@ -398,18 +411,15 @@ function draw() {
     updateArt();
 
     // 対象の絵を渡して、スポットライトで照らす
+    const bounds = animating ? maze.getBounds() : null;
+    if (player.pullbackProgress > 0) {
+        endingScene.draw(bounds, player.pullbackProgress);
+    }
+
     maze.draw(player.topProgress, getTargetArtwork());
     drawTrail(animating);
 
     updateSourceButtons();
-
-    if (animating) {
-        push();
-        fill(80, 165, 255);
-        translate(player.x, -400, player.z);
-        sphere(40);
-        pop();
-    }
 }
 
 function windowResized() {
