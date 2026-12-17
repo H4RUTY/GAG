@@ -3,7 +3,7 @@ const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
 const INK = [30, 30, 30];
-export const PANEL_COLOR = [14, 26, 64];  // 説明文パネルの濃紺
+export const PANEL_COLOR = [36, 36, 36];  // 説明文パネルの濃いグレー
 
 // Yield every N rows to balance responsiveness and generator overhead.
 const YIELD_EVERY_ROWS = 4;
@@ -602,10 +602,9 @@ function makeCodePanel(pseudoLines, title) {
 
     const titleFontSize = 16;
     const titleLeading = 22;
-    const subtitleTopGap = 18;
-    const headerGap = 14;
-    const codeFontSize = 14;
-    const codeLeading = 21;
+    const headerGap = 12;
+    const codeFontSize = 11;
+    const codeLeading = 16;
     const bottomMargin = 24;
 
     measureContext.font = `${titleFontSize}px monospace`;
@@ -613,8 +612,7 @@ function makeCodePanel(pseudoLines, title) {
     const titleLines = wrapByColumns(title, titleColumns);
 
     const titleTopY = 30;
-    const subtitleY = titleTopY + (titleLines.length - 1) * titleLeading + subtitleTopGap;
-    const headerBottomY = subtitleY + 10;
+    const headerBottomY = titleTopY + (titleLines.length - 1) * titleLeading + 14;
     const codeTopY = headerBottomY + headerGap + codeFontSize * 0.5;
 
     measureContext.font = `${codeFontSize}px monospace`;
@@ -646,10 +644,7 @@ function makeCodePanel(pseudoLines, title) {
         pg.text(titleLines[i], padX, titleTopY + i * titleLeading);
     }
 
-    pg.fill(170, 185, 220);
-    pg.textSize(11);
-    pg.text('PSEUDOCODE', padX, subtitleY);
-    pg.stroke(90, 110, 165);
+    pg.stroke(100, 100, 100);
     pg.line(padX, headerBottomY, panelWidth - padX, headerBottomY);
     pg.noStroke();
     pg.fill(255);

@@ -31,7 +31,17 @@ const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 const SPOT_COLOR = [160, 170, 182];     // 強くしすぎると絵の薄い線が白飛びする
 const SPOT_OFFSET_FROM_WALL = 10;       // 壁面から垂直に内側へ離す距離
 const SPOT_ANGLE = Math.PI * 20 / 180;  // 角
-const SPOT_CONCENTRATION = 1;         // 小さめにして中心から外へなだらかに減衰
+const SPOT_CONCENTRATION = 1;           // 小さめにして中心から外へなだらかに減衰
+
+// 絵と説明文の真上に常時点灯する点光源(WebGLの上限に合わせて近い順に絞る)
+const ART_POINT_LIGHT_COLOR = [65, 62, 56];
+const ART_POINT_OFFSET_FROM_WALL = 20;  // 壁面から少しだけ内側へオフセット
+const MAX_ART_POINT_LIGHTS = 2;         // 近くの何組(絵+説明文)に配置するか
+
+// 高い天井部分に CELL_SIZE * 3 ごとに配置する点光源
+const CEILING_LIGHT_CELL_STEP = 3;
+const CEILING_POINT_LIGHT_COLOR = [75, 78, 86];
+const MAX_CEILING_POINT_LIGHTS = 1;     // WebGLの上限(点光源5個)に収める
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -95,6 +105,8 @@ export class Maze {
 
         this.centerX = null;
         this.centerZ = null;
+        this.playerX = 0;
+        this.playerZ = 0;
 
         this.initSpawnRoom();
     }
@@ -156,6 +168,9 @@ export class Maze {
     }
 
     update(playerX, playerZ) {
+        this.playerX = playerX;
+        this.playerZ = playerZ;
+
         const cx = Math.floor(playerX / CELL_SIZE);
         const cz = Math.floor(playerZ / CELL_SIZE);
 
@@ -451,6 +466,10 @@ export class Maze {
     draw(topAmount = 0, targetArt = null) {
         // ライトは、照らす物より先に設定する
         this.applySpotLight(targetArt);
+        if (topAmount < 0.05) {
+            this.applyArtPointLights();
+            this.applyCeilingPointLights();
+        }
 
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
         const visible = topAmount > 0
@@ -479,7 +498,7 @@ export class Maze {
 
     }
 
-    // 対象の絵の壁面から垂直に50内側へ移動した場所から、真下をぼわーんと照らす
+    // 対象の絵の低い天井付近から、壁側(絵の中心)へ少し傾けて照らす
     applySpotLight(targetArt) {
         const item = this.placedArts.find((p) => p.art === targetArt);
 
@@ -495,16 +514,97 @@ export class Maze {
         const offset = SPOT_OFFSET_FROM_WALL - 1;
         const posX = item.x + sideX * item.artOffset + normalX * offset;
         const posZ = item.z + sideZ * item.artOffset + normalZ * offset;
-        // 壁から100内側の低い天井のすぐ下に配置し、真下(+y方向)へ照らす
+        // 壁から100内側の低い天井のすぐ下に配置
         const posY = -WALL_HEIGHT + CEILING_DROP + 1;
+
+        // 絵の中心に向けて少し壁側へ傾ける
+        const targetX = item.x + sideX * item.artOffset;
+        const targetZ = item.z + sideZ * item.artOffset;
+        const targetY = -ART_CENTER_Y;
 
         spotLight(
             ...SPOT_COLOR,
             posX, posY, posZ,
-            0, 1, 0,
+            targetX - posX,
+            targetY - posY,
+            targetZ - posZ,
             SPOT_ANGLE,
             SPOT_CONCENTRATION
         );
+    }
+
+    // 絵と説明文の真上(壁面から少しだけ内側)の天井に常時点灯の点光源を配置する
+    applyArtPointLights() {
+        if (this.placedArts.length === 0) return;
+
+        const nearest = this.placedArts
+            .filter((item) => item.art.isLoaded)
+            .map((item) => ({
+                item,
+                distSq: (item.x - this.playerX) ** 2 + (item.z - this.playerZ) ** 2
+            }))
+            .sort((a, b) => a.distSq - b.distSq)
+            .slice(0, MAX_ART_POINT_LIGHTS);
+
+        const offset = ART_POINT_OFFSET_FROM_WALL - 1;
+        const posY = -WALL_HEIGHT + CEILING_DROP + 5;
+
+        for (const { item } of nearest) {
+            const normalX = Math.sin(item.rotY);
+            const normalZ = Math.cos(item.rotY);
+            const sideX = Math.cos(item.rotY);
+            const sideZ = -Math.sin(item.rotY);
+
+            // 絵の真上
+            pointLight(
+                ...ART_POINT_LIGHT_COLOR,
+                item.x + sideX * item.artOffset + normalX * offset,
+                posY,
+                item.z + sideZ * item.artOffset + normalZ * offset
+            );
+
+            // 説明文パネルの真上
+            pointLight(
+                ...ART_POINT_LIGHT_COLOR,
+                item.x + sideX * item.panelOffset + normalX * offset,
+                posY,
+                item.z + sideZ * item.panelOffset + normalZ * offset
+            );
+        }
+    }
+
+    // 帯状部分でない(高い部分の)天井に CELL_SIZE * 3 ごとに点光源を配置する
+    applyCeilingPointLights() {
+        const candidates = [];
+        const minCx = this.centerX - DRAW_RADIUS;
+        const maxCx = this.centerX + DRAW_RADIUS;
+        const minCz = this.centerZ - DRAW_RADIUS;
+        const maxCz = this.centerZ + DRAW_RADIUS;
+
+        const startCx = Math.ceil(minCx / CEILING_LIGHT_CELL_STEP) * CEILING_LIGHT_CELL_STEP;
+        const startCz = Math.ceil(minCz / CEILING_LIGHT_CELL_STEP) * CEILING_LIGHT_CELL_STEP;
+        const posY = -WALL_HEIGHT + 5;
+
+        for (let cz = startCz; cz <= maxCz; cz += CEILING_LIGHT_CELL_STEP) {
+            for (let cx = startCx; cx <= maxCx; cx += CEILING_LIGHT_CELL_STEP) {
+                if (!this.cells.has(keyOf(cx, cz))) continue;
+                // マス中央(ix=1, iz=1)が低い帯状部分に含まれない場合のみ配置
+                if (this.isCeilingLowered(cx, cz, 1, 1)) continue;
+
+                const x = (cx + 0.5) * CELL_SIZE;
+                const z = (cz + 0.5) * CELL_SIZE;
+                const distSq = (x - this.playerX) ** 2 + (z - this.playerZ) ** 2;
+                candidates.push({ x, y: posY, z, distSq });
+            }
+        }
+
+        candidates.sort((a, b) => a.distSq - b.distSq);
+
+        const count = Math.min(MAX_CEILING_POINT_LIGHTS, candidates.length);
+        for (let i = 0; i < count; i++) {
+            const p = candidates[i];
+            pointLight(...CEILING_POINT_LIGHT_COLOR, p.x, p.y, p.z);
+        }
     }
 
     // すべての床を1回の描画にまとめる
@@ -564,7 +664,7 @@ export class Maze {
         return false;
     }
 
-    // 平面の天井(壁面から100内側の帯状部分を通常より150低くする)
+    // 平面の天井(壁面から100内側の帯状部分を通常より50低くする)
     drawCeiling(cells) {
         const yHigh = -WALL_HEIGHT;
         const yLow = -WALL_HEIGHT + CEILING_DROP;
@@ -858,7 +958,8 @@ export class Maze {
                 x: place.x,
                 z: place.z,
                 rotY: place.rotY,
-                artOffset: 0  // 壁の中心から絵の中心までの横のずれ
+                artOffset: 0,    // 壁の中心から絵の中心までの横のずれ
+                panelOffset: 0   // 壁の中心から説明文パネルの中心までの横のずれ
             };
 
             this.placedArts.push(item);
@@ -887,6 +988,7 @@ export class Maze {
             const leftEdge = -groupW * fitScale / 2;
 
             item.artOffset = leftEdge + artW / 2;
+            item.panelOffset = leftEdge + artW + scaledGap + scaledPanelW / 2;
 
             push();
 
