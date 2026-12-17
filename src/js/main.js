@@ -27,6 +27,7 @@ const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高�
 const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
 
 let trail = [];
+let skyGradientTexture = null;
 
 function ensureStylesheet(id, href) {
     if (!document.getElementById(id)) {
@@ -309,11 +310,114 @@ function updateTrail() {
     }
 }
 
+function initSkyGradientTexture() {
+    const w = 4;
+    const h = 256;
+    skyGradientTexture = createGraphics(w, h);
+    skyGradientTexture.pixelDensity(1);
+    const ctx = skyGradientTexture.drawingContext;
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    // 天頂(上)は澄んだ青、地平線付近はやわらかな白みがかった空色
+    grad.addColorStop(0.0, '#6a9ed4');
+    grad.addColorStop(0.28, '#9ec3e6');
+    grad.addColorStop(0.5, '#dfeaf4');
+    grad.addColorStop(0.65, '#f0f4f7');
+    grad.addColorStop(1.0, '#e6ebef');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+}
+
+function drawSkyDome() {
+    if (!skyGradientTexture) return;
+    const gl = drawingContext;
+    push();
+    noLights();
+    noStroke();
+    gl.depthMask(false);
+    translate(player.x, 0, player.z);
+    scale(-1, 1, 1);
+    texture(skyGradientTexture);
+    sphere(8000, 24, 16);
+    gl.depthMask(true);
+    pop();
+}
+
+// Chaikin のコーナーカット法で軌跡の折れ点を滑らかな曲線にする
+function smoothTrailPoints(points, iterations = 2) {
+    let pts = points;
+    for (let it = 0; it < iterations; it++) {
+        if (pts.length < 3) return pts;
+        const next = [pts[0]];
+        for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i];
+            const p1 = pts[i + 1];
+            next.push({
+                x: p0.x * 0.75 + p1.x * 0.25,
+                z: p0.z * 0.75 + p1.z * 0.25,
+            });
+            next.push({
+                x: p0.x * 0.25 + p1.x * 0.75,
+                z: p0.z * 0.25 + p1.z * 0.75,
+            });
+        }
+        next.push(pts[pts.length - 1]);
+        pts = next;
+    }
+    return pts;
+}
+
 function drawTrail(showAll) {
     if (trail.length < 2) return;
 
-    const halfW = TRAIL_WIDTH / 2;
     const maxDistSq = (CELL_SIZE * 6) ** 2;
+    let source = trail;
+
+    if (!showAll) {
+        // 範囲外の点を省きつつ連続した区間だけを滑らかに描画する
+        source = [];
+        for (const p of trail) {
+            const dxp = p.x - player.x;
+            const dzp = p.z - player.z;
+            if (dxp * dxp + dzp * dzp <= maxDistSq) {
+                source.push(p);
+            } else if (source.length >= 2) {
+                drawTrailRibbon(source);
+                source = [];
+            } else {
+                source = [];
+            }
+        }
+        if (source.length >= 2) drawTrailRibbon(source);
+        return;
+    }
+
+    drawTrailRibbon(source);
+}
+
+function drawTrailRibbon(rawPoints) {
+    const pts = smoothTrailPoints(rawPoints, 2);
+    if (pts.length < 2) return;
+
+    const halfW = TRAIL_WIDTH / 2;
+    const leftVerts = [];
+    const rightVerts = [];
+
+    for (let i = 0; i < pts.length; i++) {
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(pts.length - 1, i + 1)];
+        const dx = next.x - prev.x;
+        const dz = next.z - prev.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 1e-3) continue;
+
+        // 平均接線の法線ベクトルで継ぎ目の隙間・カクつきを防ぐ
+        const nx = (-dz / len) * halfW;
+        const nz = (dx / len) * halfW;
+        leftVerts.push({ x: pts[i].x + nx, z: pts[i].z + nz });
+        rightVerts.push({ x: pts[i].x - nx, z: pts[i].z - nz });
+    }
+
+    if (leftVerts.length < 2) return;
 
     push();
     noStroke();
@@ -321,31 +425,19 @@ function drawTrail(showAll) {
     beginShape(TRIANGLES);
     normal(0, -1, 0);
 
-    for (let i = 0; i < trail.length - 1; i++) {
-        const a = trail[i];
-        const b = trail[i + 1];
+    for (let i = 0; i < leftVerts.length - 1; i++) {
+        const l0 = leftVerts[i];
+        const r0 = rightVerts[i];
+        const l1 = leftVerts[i + 1];
+        const r1 = rightVerts[i + 1];
 
-        if (!showAll) {
-            const dxp = a.x - player.x;
-            const dzp = a.z - player.z;
-            if (dxp * dxp + dzp * dzp > maxDistSq) continue;
-        }
+        vertex(l0.x, TRAIL_Y, l0.z);
+        vertex(l1.x, TRAIL_Y, l1.z);
+        vertex(r1.x, TRAIL_Y, r1.z);
 
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz);
-        if (len < 1e-3) continue;
-
-        const nx = (-dz / len) * halfW;
-        const nz = (dx / len) * halfW;
-
-        vertex(a.x + nx, TRAIL_Y, a.z + nz);
-        vertex(b.x + nx, TRAIL_Y, b.z + nz);
-        vertex(b.x - nx, TRAIL_Y, b.z - nz);
-
-        vertex(a.x + nx, TRAIL_Y, a.z + nz);
-        vertex(b.x - nx, TRAIL_Y, b.z - nz);
-        vertex(a.x - nx, TRAIL_Y, a.z - nz);
+        vertex(l0.x, TRAIL_Y, l0.z);
+        vertex(r1.x, TRAIL_Y, r1.z);
+        vertex(r0.x, TRAIL_Y, r0.z);
     }
 
     endShape();
@@ -358,6 +450,7 @@ function setup() {
     player = new Player();
     maze = new Maze();
 
+    initSkyGradientTexture();
     initCopyButton();
     endingScene = new EndingScene();
     leaveControl = initLeaveButton(() => {
@@ -387,16 +480,18 @@ function draw() {
     background(bgShade);
     noStroke();
 
-    if (animating) {
-        ambientLight(255);
-    } else {
-        // 明るく静かで少し冷たい均一な環境光
-        ambientLight(195, 198, 202);
-    }
-
     player.applyCamera(
         animating ? maze.getBounds() : null
     );
+
+    if (animating) {
+        ambientLight(255);
+    } else {
+        // ギャラリー閲覧時は上空に空のグラデーションを描画する
+        drawSkyDome();
+        // 明るく静かで少し冷たい均一な環境光
+        ambientLight(195, 198, 202);
+    }
 
     maze.update(player.x, player.z);
 

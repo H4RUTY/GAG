@@ -3,7 +3,7 @@ import { Artwork, PANEL_COLOR } from './art.js';
 export const CELL_SIZE = 500;
 
 const WALL_HEIGHT = 400;
-const WALL_THICKNESS = 20;
+const WALL_THICKNESS = 40;
 const RADIUS = 2;
 const STEPS_PER_FRAME = 50;
 const NEWEST_RATIO = 0.7;
@@ -27,12 +27,6 @@ export const FLOOR_SHADE = 246; // 床の色(#F6F6F6・エンディング時も�
 const TOP_WALL_SHADE = 43;      // エンディング時の壁の色(#2B2B2B)
 const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
-
-// 注目している絵を水平に照らすスポットライト(1灯のみ)
-const SPOT_COLOR = [110, 114, 120];         // 静かで均一に近い寒色寄りの光
-const SPOT_OFFSET_FROM_WALL = 180;          // ぼんやり拡散させるため壁面から内側へ離す距離
-const SPOT_ANGLE = Math.PI * 58 / 180;      // 広めの円すい角で柔らかく拡散
-const SPOT_CONCENTRATION = 1;               // 小さめにして中心から外へなだらかに減衰
 
 // プレイヤー自身に追従する弱い点光源
 const PLAYER_LIGHT_COLOR = [65, 68, 72];
@@ -462,7 +456,6 @@ export class Maze {
         // ライトは、照らす物より先に設定する
         if (topAmount < 0.05) {
             this.applyPlayerLight();
-            this.applySpotLight(targetArt);
         }
 
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
@@ -499,29 +492,6 @@ export class Maze {
         );
     }
 
-    // 注目している絵のみ、正面・同じ高さから地面と平行にスポットライトを当てる
-    applySpotLight(targetArt) {
-        const item = this.placedArts.find((p) => p.art === targetArt && p.art.isLoaded);
-
-        if (!item) return;
-
-        // item.x, item.z は壁面から1内側にあるため、残りの距離だけ内側へ移動する
-        const offset = SPOT_OFFSET_FROM_WALL - 1;
-        const normalX = Math.sin(item.rotY);
-        const normalZ = Math.cos(item.rotY);
-        const sideX = Math.cos(item.rotY);
-        const sideZ = -Math.sin(item.rotY);
-
-        spotLight(
-            ...SPOT_COLOR,
-            item.x + sideX * item.artOffset + normalX * offset,
-            -ART_CENTER_Y,
-            item.z + sideZ * item.artOffset + normalZ * offset,
-            -normalX, 0, -normalZ,
-            SPOT_ANGLE,
-            SPOT_CONCENTRATION
-        );
-    }
 
     // すべての床を1回の描画にまとめる
     drawFloors(cells) {

@@ -10,10 +10,10 @@ export const ENDING_CONFIG = {
     SKY_DEPTH_OFFSET: 2400,       // 白壁の背面から空の平面までの距離 (+y)
 
     // 鑑賞する男の後ろ姿(plane)の位置・サイズ
-    VIEWER_HEIGHT_RATIO: 4,       // 額縁の高さに対する男の縦サイズ比率
+    VIEWER_HEIGHT_RATIO: 3,       // 額縁の高さに対する男の縦サイズ比率
     VIEWER_WIDTH_RATIO: 0.4,      // 男の縦サイズに対する横幅比率
     VIEWER_DEPTH: 140,            // 奥行き(y方向・将来の立体化用に保持)
-    VIEWER_OFFSET_X_RATIO: -1.4,  // 額縁中心からの横ずれ(額縁幅に対する比率)
+    VIEWER_OFFSET_X_RATIO: 0,  // 額縁中心からの横ずれ(額縁幅に対する比率)
     VIEWER_OFFSET_Z_RATIO: 1.4,   // 額縁中心からの縦ずれ(額縁高に対する比率)
     VIEWER_Y: -1800,              // カメラ方向(-y)の位置
 };
