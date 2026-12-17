@@ -512,11 +512,10 @@ function makeStandaloneHTML(config, title) {
         <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${title}</title>
+        <title>Generative Art</title>
         <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
         <body style="background-color: #000; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace;">
-        <p>${title}</p>
         <script>
         (() => {
         const CONFIG = ${serialized};
@@ -565,9 +564,8 @@ function makeStandaloneHTML(config, title) {
         </body>
         </html>`;
 
-    // Keep the HTML as one continuous line; whitespace inside the document is
-    // reduced to a single space so the displayed source is compact and readable.
-    return html.replace(/\s+/g, ' ').trim();
+    // 1行に圧縮せず、先頭の共通インデントだけを整えて返す
+    return html.replace(/^ {8}/gm, '').trim();
 }
 
 // 全角文字を2文字分として、決まった文字数で折り返す

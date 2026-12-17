@@ -238,7 +238,9 @@ function openDetailView() {
     const frame = document.createElement('iframe');
     frame.title = targetArt.title;
     frame.setAttribute('sandbox', 'allow-scripts');
-    frame.srcdoc = targetArt.htmlSource.replace('</head>', `${extra}</head>`);
+    frame.srcdoc = targetArt.htmlSource
+        .replace('</head>', `${extra}</head>`)
+        .replace(/(<body[^>]*>)/, `$1\n<p>${targetArt.title}</p>`);
 
     const closeBtn = document.createElement('button');
     closeBtn.id = 'detail-close-btn';
@@ -288,7 +290,7 @@ function draw() {
     noStroke();
 
     // 室内の弱い環境光(ごく控えめな寒色寄り)
-    ambientLight(30, 32, 37);
+    ambientLight(38, 40, 44);
 
     const colliders = maze.getWallCollidersAround(
         player.x,
