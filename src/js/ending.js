@@ -6,6 +6,7 @@ const MONTHS = [
 // 額装のダークグレー (#3D3D3D) と鑑賞する男の後ろ姿プレースホルダー (#C8C8C8)
 const FRAME_COLOR = [61, 61, 61];
 const VIEWER_COLOR = [200, 200, 200];
+const WALL_COLOR = [255, 255, 255];
 
 export function formatEndingTitle(date = new Date()) {
     const day = date.getDate();
@@ -23,40 +24,41 @@ export function initLeaveButton(onLeave) {
         style.textContent = `
             #leave-btn {
                 position: fixed;
-                top: 16px;
-                left: 16px;
+                bottom: 28px;
+                left: 50%;
+                transform: translateX(-50%);
                 z-index: 1500;
                 display: none;
                 align-items: center;
-                gap: 6px;
-                padding: 8px 12px;
-                border: 1px solid rgba(255, 255, 255, 0.25);
-                border-radius: 8px;
+                gap: 10px;
+                padding: 12px 22px;
+                border: 1px solid rgba(255, 255, 255, 0.28);
+                border-radius: 10px;
                 background: rgba(18, 20, 26, 0.65);
                 color: #ffffff;
                 font-family: 'IBM Plex Mono', monospace;
-                font-size: 12px;
+                font-size: 16px;
                 cursor: pointer;
                 backdrop-filter: blur(8px);
                 -webkit-backdrop-filter: blur(8px);
-                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
                 transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
             }
 
             #leave-btn:hover {
                 background: rgba(35, 38, 48, 0.85);
-                border-color: rgba(255, 255, 255, 0.45);
+                border-color: rgba(255, 255, 255, 0.5);
             }
 
             #leave-btn:active {
-                transform: scale(0.97);
+                transform: translateX(-50%) scale(0.97);
             }
 
             #leave-btn .material-symbols-outlined {
                 font-family: 'Material Symbols Outlined';
                 font-weight: normal;
                 font-style: normal;
-                font-size: 18px;
+                font-size: 24px;
                 line-height: 1;
                 display: inline-block;
                 white-space: nowrap;
@@ -103,12 +105,28 @@ export class EndingScene {
     constructor() {
         this.title = null;
         this.titleTexture = null;
+        this.skyImage = null;
+        this.skyLoading = false;
     }
 
     prepare() {
-        if (this.titleTexture) return;
-        this.title = formatEndingTitle();
-        this.titleTexture = this.makeTitleTexture(this.title);
+        if (!this.titleTexture) {
+            this.title = formatEndingTitle();
+            this.titleTexture = this.makeTitleTexture(this.title);
+        }
+
+        if (!this.skyLoading) {
+            this.skyLoading = true;
+            loadImage(
+                'img/sky.png',
+                (img) => {
+                    this.skyImage = img;
+                },
+                () => {
+                    // 画像読み込み失敗時も他の要素の描画は継続する
+                }
+            );
+        }
     }
 
     makeTitleTexture(text) {
@@ -126,7 +144,7 @@ export class EndingScene {
         return pg;
     }
 
-    // 迷路全体を囲む額縁・タイトル・鑑賞する男の後ろ姿を描画する
+    // 迷路全体を囲む額縁・タイトル・白い壁・空・鑑賞する男の後ろ姿を描画する
     draw(bounds, pullbackAmount) {
         if (!bounds || pullbackAmount <= 0) return;
 
@@ -148,10 +166,44 @@ export class EndingScene {
         const frameCenterX = centerX;
         const frameCenterZ = centerZ + (padBottom - padTop) / 2;
 
+        // 白い壁(アートワークの左右にマージンを設けた直方体)
+        const wallMarginX = Math.max(520, frameW * 0.34);
+        const wallMarginTop = Math.max(320, frameH * 0.16);
+        const wallMarginBottom = Math.max(260, frameH * 0.14);
+        const wallW = frameW + wallMarginX * 2;
+        const wallH = frameH + wallMarginTop + wallMarginBottom;
+        const wallDepth = 160;
+        const wallY = 20 + wallDepth / 2;
+        const wallCenterZ = frameCenterZ + (wallMarginBottom - wallMarginTop) / 2;
+
         push();
         noStroke();
 
-        // 1. 額縁の背景パネル(迷路の床 y=0 のすぐ後ろ)
+        // 0. さらに後ろ側(y軸の+方向)に見切れないよう配置する空の平面 (img/sky.png)
+        if (this.skyImage && this.skyImage.width > 0) {
+            const imgAspect = this.skyImage.width / this.skyImage.height;
+            const minSpan = Math.max(wallW, wallH) * 5;
+            const skyW = imgAspect >= 1 ? minSpan * imgAspect : minSpan;
+            const skyH = imgAspect >= 1 ? minSpan : minSpan / imgAspect;
+
+            push();
+            translate(frameCenterX, wallY + wallDepth / 2 + 1200, wallCenterZ);
+            rotateX(Math.PI / 2);
+            tint(255, 255 * alpha);
+            texture(this.skyImage);
+            plane(skyW, skyH);
+            noTint();
+            pop();
+        }
+
+        // 1. アートワークを飾る有限サイズの白い壁(直方体)
+        push();
+        fill(WALL_COLOR[0], WALL_COLOR[1], WALL_COLOR[2], 255 * alpha);
+        translate(frameCenterX, wallY, wallCenterZ);
+        box(wallW, wallDepth, wallH);
+        pop();
+
+        // 2. 額縁の背景パネル(迷路の床 y=0 のすぐ後ろ)
         push();
         fill(FRAME_COLOR[0], FRAME_COLOR[1], FRAME_COLOR[2], 255 * alpha);
         translate(frameCenterX, 12, frameCenterZ);
@@ -159,7 +211,7 @@ export class EndingScene {
         plane(frameW, frameH);
         pop();
 
-        // 2. タイトルテキスト: "GAG - 17 Dec. 2026, 13:27"
+        // 3. タイトルテキスト: "GAG - 17 Dec. 2026, 13:27"
         if (this.titleTexture) {
             const titleW = Math.min(frameW * 0.88, Math.max(1200, mazeW * 0.72));
             const titleH = titleW * (this.titleTexture.height / this.titleTexture.width);
@@ -175,16 +227,16 @@ export class EndingScene {
             pop();
         }
 
-        // 3. 絵を鑑賞している男の後ろ姿(現段階では直方体のプレースホルダー)
-        const viewerW = Math.max(380, mazeW * 0.18);
-        const viewerH = Math.max(580, mazeH * 0.34);
-        const viewerD = 120;
-        const viewerX = bounds.minX - padSide * 0.95;
-        const viewerZ = bounds.maxZ + padBottom * 0.65;
+        // 4. 絵を鑑賞している男の後ろ姿(直方体のプレースホルダー・カメラ側 y軸マイナス方向へ移動)
+        const viewerH = frameH * 0.62;
+        const viewerW = viewerH * 0.38;
+        const viewerD = 140;
+        const viewerX = frameCenterX - frameW * 0.42;
+        const viewerZ = frameCenterZ + frameH * 0.38;
 
         push();
         fill(VIEWER_COLOR[0], VIEWER_COLOR[1], VIEWER_COLOR[2], 255 * alpha);
-        translate(viewerX, -900, viewerZ);
+        translate(viewerX, -5000, viewerZ);
         box(viewerW, viewerD, viewerH);
         pop();
 
