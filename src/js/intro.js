@@ -1,15 +1,3 @@
-const INTRO_FONTS_URL =
-    'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400&family=Zen+Kaku+Gothic+New:wght@400&display=swap';
-
-function ensureStylesheet(id, href) {
-    if (document.getElementById(id)) return;
-    const link = document.createElement('link');
-    link.id = id;
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.appendChild(link);
-}
-
 function injectStyles() {
     if (document.getElementById('intro-modal-style')) return;
 
@@ -21,7 +9,7 @@ function injectStyles() {
         #source-actions button,
         #leave-btn {
             border: 1px solid rgba(255, 255, 255, 0.32);
-            background: rgba(18, 20, 26, 0.36);
+            background: rgba(18, 20, 26, 0.56);
             backdrop-filter: blur(18px);
             -webkit-backdrop-filter: blur(18px);
             box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
@@ -31,7 +19,7 @@ function injectStyles() {
 
         #source-actions button:hover,
         #leave-btn:hover {
-            background: rgba(18, 20, 26, 0.54);
+            background: rgba(18, 20, 26, 0.72);
             border-color: rgba(255, 255, 255, 0.55);
         }
 
@@ -87,7 +75,7 @@ function injectStyles() {
             gap: clamp(0.2rem, 0.5vw, 0.35rem);
             align-items: center;
             justify-items: center;
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: monospace;
         }
 
         .intro-arrow {
@@ -127,7 +115,7 @@ function injectStyles() {
         .intro-label {
             text-align: center;
             color: #ffffff;
-            font-family: 'Zen Kaku Gothic New', sans-serif;
+            font-family: sans-serif;
             font-size: clamp(0.95rem, 1.8vw, 1.2rem);
             font-weight: 400;
             line-height: 1.4;
@@ -141,7 +129,7 @@ function injectStyles() {
             border-radius: 0.65rem;
             background: rgba(255, 255, 255, 0.16);
             color: #ffffff;
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: monospace;
             font-size: clamp(0.9rem, 1.6vw, 1.15rem);
             font-weight: 300;
             letter-spacing: 0.12em;
@@ -180,7 +168,6 @@ function makeCell(className, text, col, row) {
 }
 
 export function initIntroModal(onDismiss) {
-    ensureStylesheet('intro-modal-fonts', INTRO_FONTS_URL);
     injectStyles();
 
     const modal = document.createElement('div');

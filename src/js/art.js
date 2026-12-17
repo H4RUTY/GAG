@@ -3,7 +3,10 @@ const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 255;
 const INK = [30, 30, 30];
-export const PANEL_COLOR = [36, 36, 36];  // 説明文パネルの濃いグレー
+export const PANEL_COLOR = [255, 255, 255];  // 説明文パネルの背景色
+
+const TITLE_FONT = 'sans-serif';
+const CODE_FONT = 'monospace';
 
 // Yield every N rows to balance responsiveness and generator overhead.
 const YIELD_EVERY_ROWS = 4;
@@ -591,6 +594,23 @@ function wrapByColumns(text, columns) {
     return lines;
 }
 
+// 文字幅が一定でないタイトル用の折り返し
+function wrapByWidth(text, maxWidth) {
+    const lines = [];
+    let line = '';
+
+    for (const ch of text) {
+        if (line && measureContext.measureText(line + ch).width > maxWidth) {
+            lines.push(line);
+            line = '';
+        }
+        line += ch;
+    }
+
+    lines.push(line);
+    return lines;
+}
+
 const measureContext = document.createElement('canvas').getContext('2d');
 
 function makeCodePanel(pseudoLines, title) {
@@ -605,15 +625,14 @@ function makeCodePanel(pseudoLines, title) {
     const codeLeading = 16;
     const bottomMargin = 24;
 
-    measureContext.font = `${titleFontSize}px monospace`;
-    const titleColumns = Math.max(10, Math.floor(innerWidth / measureContext.measureText('M').width));
-    const titleLines = wrapByColumns(title, titleColumns);
+    measureContext.font = `${titleFontSize}px ${TITLE_FONT}`;
+    const titleLines = wrapByWidth(title, innerWidth);
 
     const titleTopY = 30;
     const headerBottomY = titleTopY + (titleLines.length - 1) * titleLeading + 14;
     const codeTopY = headerBottomY + headerGap + codeFontSize * 0.5;
 
-    measureContext.font = `${codeFontSize}px monospace`;
+    measureContext.font = `${codeFontSize}px ${CODE_FONT}`;
     const codeColumns = Math.max(16, Math.floor(innerWidth / measureContext.measureText('M').width));
     const lines = [];
 
@@ -631,21 +650,22 @@ function makeCodePanel(pseudoLines, title) {
     );
 
     const pg = createGraphics(panelWidth, panelHeight);
-    pg.pixelDensity(1);
+    pg.pixelDensity(2);  // 細い文字がつぶれないようにする
     pg.background(...PANEL_COLOR);
     pg.noStroke();
-    pg.fill(255);
-    pg.textFont('monospace');
+    pg.fill(0);
+    pg.textFont(TITLE_FONT);
     pg.textSize(titleFontSize);
 
     for (let i = 0; i < titleLines.length; i++) {
         pg.text(titleLines[i], padX, titleTopY + i * titleLeading);
     }
 
-    pg.stroke(100, 100, 100);
+    pg.stroke(170);
     pg.line(padX, headerBottomY, panelWidth - padX, headerBottomY);
     pg.noStroke();
-    pg.fill(255);
+    pg.fill(0);
+    pg.textFont(CODE_FONT);
     pg.textSize(codeFontSize);
 
     for (let i = 0; i < lines.length; i++) {

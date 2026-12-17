@@ -21,7 +21,7 @@ let endingScene;
 
 // 歩いた軌跡(地面に描く太めの線・グレー)
 const TRAIL_SPACING = 20;      // 何ユニット動くごとに点を追加するか
-const TRAIL_WIDTH = 28;        // 線の太さ
+const TRAIL_WIDTH = 56;        // 線の太さ
 const TRAIL_COLOR = [150, 150, 150]; // グレー #969696
 const TRAIL_Y = -1.5;          // 床(y=0)と重なってちらつかない高さ
 const MAX_TRAIL_POINTS = 1500; // 保持する点の上限
@@ -234,7 +234,8 @@ function openDetailView() {
 
     // 表示用にだけ、余白の調整と Esc キーの通知を追加する
     const extra =
-        '<style>body { margin: 0; overflow: hidden; }</style>' +
+        '<style>body { margin: 0; overflow: hidden; }' +
+        'h3 { margin-bottom: 16px; font-family: sans-serif; }</style>' +
         '<script>addEventListener("keydown", (e) => {' +
         'if (e.code === "Escape") parent.postMessage("close-detail", "*");' +
         '});<\/script>';
@@ -244,7 +245,7 @@ function openDetailView() {
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.srcdoc = targetArt.htmlSource
         .replace('</head>', `${extra}</head>`)
-        .replace(/(<body[^>]*>)/, `$1\n<p>${targetArt.title}</p>`);
+        .replace(/(<body[^>]*>)/, `$1\n<h3>${targetArt.title}</h3>`);
 
     detailModal.replaceChildren(frame);
     detailModal.hidden = false;

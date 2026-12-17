@@ -70,7 +70,7 @@ export function initLeaveButton(onLeave) {
                 gap: 10px;
                 padding: 12px 22px;
                 border-radius: 10px;
-                font-family: 'IBM Plex Mono', monospace;
+                font-family: monospace;
                 font-size: 16px;
                 cursor: pointer;
                 transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -160,7 +160,7 @@ export class EndingScene {
         pg.clear();
         pg.noStroke();
         pg.fill(43);  // #2B2B2B
-        pg.textFont("'IBM Plex Mono', monospace");
+        pg.textFont('monospace');
         pg.textSize(44);
         pg.textAlign(CENTER, CENTER);
         pg.text(text, w / 2, h / 2);
