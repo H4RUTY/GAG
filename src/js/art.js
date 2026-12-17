@@ -503,7 +503,7 @@ function makePseudoCode(config) {
 
 // コピーされる HTML の画質設定(ゲーム内の描画には影響しない)
 const HQ_LONG_SIDE = 2400;  // キャンバスの長辺のピクセル数
-const HQ_DENSITY = 4;       // 縦横それぞれの点の密度の倍率(点の数は約2乗倍)
+const HQ_DENSITY = 3;       // 縦横それぞれの点の密度の倍率(点の数は約2乗倍)
 
 function makeStandaloneHTML(config, title) {
     const serialized = JSON.stringify(config);
