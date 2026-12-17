@@ -166,10 +166,10 @@ export class EndingScene {
         const frameCenterX = centerX;
         const frameCenterZ = centerZ + (padBottom - padTop) / 2;
 
-        // 白い壁(アートワークの左右にマージンを設けた直方体)
+        // 白い壁(左右にマージンを設け、上下は画面から見切れないよう大きく伸ばした直方体)
         const wallMarginX = Math.max(520, frameW * 0.34);
-        const wallMarginTop = Math.max(320, frameH * 0.16);
-        const wallMarginBottom = Math.max(260, frameH * 0.14);
+        const wallMarginTop = Math.max(4000, frameH * 3.0);
+        const wallMarginBottom = Math.max(4000, frameH * 3.0);
         const wallW = frameW + wallMarginX * 2;
         const wallH = frameH + wallMarginTop + wallMarginBottom;
         const wallDepth = 160;
@@ -179,15 +179,23 @@ export class EndingScene {
         push();
         noStroke();
 
-        // 0. さらに後ろ側(y軸の+方向)に見切れないよう配置する空の平面 (img/sky.png)
+        // 0. さらに後ろ側(y軸の+方向)に配置する空の平面 (img/sky.png)
+        // 大きく広げすぎると雲が拡大されて見えなくなるため、最終的な引きの画角を覆う程度に合わせる
         if (this.skyImage && this.skyImage.width > 0) {
             const imgAspect = this.skyImage.width / this.skyImage.height;
-            const minSpan = Math.max(wallW, wallH) * 5;
-            const skyW = imgAspect >= 1 ? minSpan * imgAspect : minSpan;
-            const skyH = imgAspect >= 1 ? minSpan : minSpan / imgAspect;
+            const viewAspect = width / height;
+            const visibleH = Math.max(mazeH + 400, (mazeW + 400) / viewAspect) * 5;
+            const visibleW = visibleH * viewAspect;
+            const pad = 1.15;
+            let skyW = visibleW * pad;
+            let skyH = skyW / imgAspect;
+            if (skyH < visibleH * pad) {
+                skyH = visibleH * pad;
+                skyW = skyH * imgAspect;
+            }
 
             push();
-            translate(frameCenterX, wallY + wallDepth / 2 + 1200, wallCenterZ);
+            translate(frameCenterX, wallY + wallDepth / 2 + 2400, frameCenterZ + mazeH * 0.14);
             rotateX(Math.PI / 2);
             tint(255, 255 * alpha);
             texture(this.skyImage);
@@ -236,7 +244,7 @@ export class EndingScene {
 
         push();
         fill(VIEWER_COLOR[0], VIEWER_COLOR[1], VIEWER_COLOR[2], 255 * alpha);
-        translate(viewerX, -5000, viewerZ);
+        translate(viewerX, -1800, viewerZ);
         box(viewerW, viewerD, viewerH);
         pop();
 

@@ -205,7 +205,7 @@ export class Player {
 
         // Phase 2: 引きの演出(y軸マイナス方向へ引いて額縁・タイトル・男の後ろ姿を見せる)
         const pb = this.pullbackProgress;
-        const revealHalfH = baseHalfH * 2.8;
+        const revealHalfH = baseHalfH * 5;
         const targetHalfH = lerp(baseHalfH, revealHalfH, pb);
         const startHalfH = Math.min(baseHalfH, CELL_SIZE * 0.75);
 
