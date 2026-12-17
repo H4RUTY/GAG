@@ -229,11 +229,11 @@ export function initIntroModal(onDismiss) {
 
     columns.append(moveGroup, lookGroup);
 
-    // 下部: ENTER ボタン
+    // 下部: Enter ボタン
     const enterBtn = document.createElement('button');
     enterBtn.id = 'intro-enter-btn';
     enterBtn.type = 'button';
-    enterBtn.textContent = 'ENTER (↵)';
+    enterBtn.textContent = 'Enter (↵)';
     enterBtn.setAttribute('aria-keyshortcuts', 'Enter');
 
     modal.append(columns, enterBtn);
