@@ -12,6 +12,7 @@ let copyLabel;
 let copyResetTimer = null;
 let detailBtn;
 let detailModal;
+let sourceActions;
 
 function ensureStylesheet(id, href) {
     if (!document.getElementById(id)) {
@@ -57,17 +58,12 @@ function initCopyButton() {
                 transition: background-color 0.15s ease, transform 0.1s ease;
             }
 
-            #source-actions button:hover:not(:disabled) {
+            #source-actions button:hover {
                 background: #ffffff;
             }
 
-            #source-actions button:active:not(:disabled) {
+            #source-actions button:active {
                 transform: scale(0.97);
-            }
-
-            #source-actions button:disabled {
-                opacity: 0.45;
-                cursor: not-allowed;
             }
 
             #source-actions button .material-symbols-outlined {
@@ -136,6 +132,8 @@ function initCopyButton() {
     copyBtn.appendChild(copyIcon);
     copyBtn.appendChild(copyLabel);
     const actions = document.createElement('div');
+    sourceActions = actions;
+    actions.style.display = 'none';
     actions.id = 'source-actions';
     actions.appendChild(copyBtn);
     document.body.appendChild(actions);
@@ -146,9 +144,7 @@ function initCopyButton() {
     initDetailView(actions);
 
     copyBtn.addEventListener('click', async () => {
-        const targetArt = maze
-            ? maze.getClosestArtwork(player.x, player.z)
-            : null;
+        const targetArt = getTargetArtwork();
 
         if (!targetArt || !targetArt.htmlSource) return;
 
@@ -228,7 +224,7 @@ function initDetailView(actions) {
 }
 
 function openDetailView() {
-    const targetArt = maze.getClosestArtwork(player.x, player.z);
+    const targetArt = getTargetArtwork();
 
     if (!targetArt || !targetArt.htmlSource) return;
 
@@ -266,13 +262,16 @@ function closeDetailView() {
     loop();
 }
 
-function updateCopyButtonState() {
-    if (!copyBtn || !maze || !player) return;
+function getTargetArtwork() {
+    // 鳥視点のあいだは対象なし
+    if (!maze || !player || player.topProgress > 0) return null;
 
-    const targetArt = maze.getClosestArtwork(player.x, player.z);
+    return maze.getTargetArtwork(player.x, player.z, player.yaw);
+}
 
-    copyBtn.disabled = !targetArt || !targetArt.htmlSource;
-    detailBtn.disabled = copyBtn.disabled;
+// 対象の絵があるときだけボタンを表示する
+function updateSourceButtons() {
+    sourceActions.style.display = getTargetArtwork() ? 'flex' : 'none';
 }
 
 function setup() {
@@ -310,7 +309,7 @@ function draw() {
 
     maze.draw(player.topProgress);
 
-    updateCopyButtonState();
+    updateSourceButtons();
 
     if (animating) {
         push();

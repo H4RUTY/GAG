@@ -10,6 +10,7 @@ const NEWEST_RATIO = 0.7;
 const BRAID_CHANCE = 0.7;
 const ART_CHANCE = 0.7;
 const ART_CENTER_Y = 150;
+const TARGET_HALF_ANGLE = 45; // ボタンの対象にする視野(左右それぞれの角度)
 
 // 床のテクスチャ(パスは index.html からの相対指定)
 const FLOOR_IMAGE_PATH = 'img/concrete.jpg';
@@ -612,20 +613,73 @@ export class Maze {
         return this.artworks.get(key);
     }
 
-    getClosestArtwork(px, pz) {
+    // 線分 (ax, az)-(bx, bz) が箱を通るかを調べる
+    segmentHitsBox(ax, az, bx, bz, box) {
+        let tMin = 0;
+        let tMax = 1;
+
+        const axes = [
+            [ax, bx - ax, box.minX, box.maxX],
+            [az, bz - az, box.minZ, box.maxZ]
+        ];
+
+        for (const [start, delta, min, max] of axes) {
+            if (Math.abs(delta) < 1e-9) {
+                if (start < min || start > max) return false;
+                continue;
+            }
+
+            const t1 = (min - start) / delta;
+            const t2 = (max - start) / delta;
+
+            tMin = Math.max(tMin, Math.min(t1, t2));
+            tMax = Math.min(tMax, Math.max(t1, t2));
+
+            if (tMin > tMax) return false;
+        }
+
+        return true;
+    }
+
+    // 次の条件をすべて満たす絵のうち、いちばん近いものを返す(なければ null)
+    //   1. 距離が maxDistance 以内
+    //   2. 向いている方向から左右 TARGET_HALF_ANGLE 度以内
+    //   3. 絵の表側にいる
+    //   4. 間に壁がない
+    getTargetArtwork(px, pz, yaw, maxDistance = CELL_SIZE) {
+        const forwardX = Math.sin(yaw);
+        const forwardZ = -Math.cos(yaw);
+        const minViewCos = Math.cos(TARGET_HALF_ANGLE * Math.PI / 180);
+        const walls = this.getWallCollidersAround(px, pz);
+
         let bestArt = null;
-        let bestDistSq = Infinity;
+        let bestDistance = Infinity;
 
         for (const item of this.placedArts) {
             const dx = item.x - px;
             const dz = item.z - pz;
+            const distance = Math.hypot(dx, dz);
 
-            const dSq = dx * dx + dz * dz;
+            if (distance > maxDistance || distance >= bestDistance) continue;
 
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                bestArt = item.art;
-            }
+            const along = dx * forwardX + dz * forwardZ;
+
+            if (along < distance * minViewCos) continue;
+
+            const facing =
+                -dx * Math.sin(item.rotY) -
+                dz * Math.cos(item.rotY);
+
+            if (facing <= 0) continue;
+
+            const blocked = walls.some((box) =>
+                this.segmentHitsBox(px, pz, item.x, item.z, box)
+            );
+
+            if (blocked) continue;
+
+            bestArt = item.art;
+            bestDistance = distance;
         }
 
         return bestArt;
