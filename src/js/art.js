@@ -510,16 +510,19 @@ function makePseudoCode(config) {
 // ---------- standalone HTML source ----------
 
 function makeStandaloneHTML(config, title) {
-    const serialized = JSON.stringify(config);
+    const serialized = JSON.stringify(config, null, 4)
+        .replace(/\n/g, '\n            ');
 
     const html = `<!DOCTYPE html>
         <html lang="en">
+
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Generative Art</title>
             <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
+
         <body style="
             background-color: #3E4147;
             color: #fff;
@@ -532,11 +535,13 @@ function makeStandaloneHTML(config, title) {
             font-family: monospace;
             font-weight: 300;
         ">
+
         <script>
         (() => {
             const CONFIG = ${serialized};
             const LONG_SIDE = ${HQ_LONG_SIDE};
             const DENSITY = ${HQ_DENSITY};
+
             function setup() {
                 const scaleUp = LONG_SIDE / Math.max(CONFIG.w, CONFIG.h);
                 const cnv = createCanvas(
@@ -550,6 +555,7 @@ function makeStandaloneHTML(config, title) {
                 background(255);
                 noLoop();
             }
+
             function draw() {
                 const {
                     x1, y1, x2, y2,
@@ -585,6 +591,7 @@ function makeStandaloneHTML(config, title) {
                     }
                 }
             }
+
             function evalPattern(v, node) {
                 if (node.type === 'atomic') {
                     return atomic(v, node);
@@ -617,6 +624,7 @@ function makeStandaloneHTML(config, title) {
                 }
                 return v;
             }
+
             function atomic(v, p) {
                 const a = p.amount;
                 if (p.kind === 'sinusoidal') {
@@ -669,6 +677,7 @@ function makeStandaloneHTML(config, title) {
                     y: r * Math.sin(theta)
                 };
             }
+
             function binary(op, a, b) {
                 if (op === '+') {
                     return {
@@ -702,6 +711,7 @@ function makeStandaloneHTML(config, title) {
                     )
                 };
             }
+
             function clampVec(v, limit = 8) {
                 if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
                     return { x: 0, y: 0 };
@@ -714,6 +724,7 @@ function makeStandaloneHTML(config, title) {
                     }
                     : v;
             }
+
             function applyModulo(v) {
                 const sx = CONFIG.x2 - CONFIG.x1;
                 const sy = CONFIG.y2 - CONFIG.y1;
