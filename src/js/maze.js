@@ -1,4 +1,4 @@
-import { Artwork } from './art.js';
+import { Artwork, PANEL_COLOR } from './art.js';
 
 export const CELL_SIZE = 500;
 
@@ -20,13 +20,18 @@ const ART_KEEP_RADIUS = 3;   // これより遠い絵の画像は破棄する
 // 天井の格子
 const BEAM_WIDTH = 10;       // 格子1本の幅
 const BEAM_HEIGHT = 50;      // 格子1本の高さ
-const BEAM_PITCH = 200;      // 格子の間隔
+const BEAM_PITCH = CELL_SIZE / 2;  // 格子の間隔
 
 // 色と額装
 const SURFACE_SHADE = 60;    // 壁・天井の色(0〜255)
 const FLOOR_SHADE = 20;      // 床の色(上からの光が強く当たるので、壁より暗くする)
-const BOARD_DEPTH = 2;       // 絵の後ろの白い板の厚み
+const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
+
+// 対象の絵を照らすスポットライト
+const SPOT_COLOR = [160, 152, 138];  // 強くしすぎると絵の薄い線が白飛びする
+const SPOT_ANGLE = Math.PI * 18 / 180;  // 円すいの中心から端までの角度
+const SPOT_CONCENTRATION = 1;           // 大きいほど中心に光が集まる
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -443,7 +448,10 @@ export class Maze {
         return boxes;
     }
 
-    draw(topAmount = 0) {
+    draw(topAmount = 0, targetArt = null) {
+        // ライトは、照らす物より先に設定する
+        this.applySpotLight(targetArt);
+
         // 鳥視点(最後の演出)のときだけ迷路全体を描く
         const visible = topAmount > 0
             ? [...this.cells.values()]
@@ -469,6 +477,43 @@ export class Maze {
             }
         }
 
+    }
+
+    // 対象の絵の手前の格子(マスの中心)から、絵に向けて照らす
+    applySpotLight(targetArt) {
+        const item = this.placedArts.find((p) => p.art === targetArt);
+
+        if (!item) return;
+
+        // 絵の正面方向と、壁に沿った横方向
+        const normalX = Math.sin(item.rotY);
+        const normalZ = Math.cos(item.rotY);
+        const sideX = Math.cos(item.rotY);
+        const sideZ = -Math.sin(item.rotY);
+
+        // 壁の中心線から CELL_SIZE / 2 内側、格子の最下面の高さ
+        const distance = CELL_SIZE / 2 - (WALL_THICKNESS / 2 + 1);
+        const position = createVector(
+            item.x + normalX * distance,
+            -WALL_HEIGHT,
+            item.z + normalZ * distance
+        );
+
+        const target = createVector(
+            item.x + sideX * item.artOffset,
+            -ART_CENTER_Y,
+            item.z + sideZ * item.artOffset
+        );
+
+        spotLight(
+            ...SPOT_COLOR,
+            position.x, position.y, position.z,
+            target.x - position.x,
+            target.y - position.y,
+            target.z - position.z,
+            SPOT_ANGLE,
+            SPOT_CONCENTRATION
+        );
     }
 
     // すべての床を1回の描画にまとめる
@@ -700,12 +745,15 @@ export class Maze {
         for (const { art, dir } of this.artsOn(cell)) {
             const place = artPlacement(cell, dir);
 
-            this.placedArts.push({
+            const item = {
                 art,
                 x: place.x,
                 z: place.z,
-                rotY: place.rotY
-            });
+                rotY: place.rotY,
+                artOffset: 0  // 壁の中心から絵の中心までの横のずれ
+            };
+
+            this.placedArts.push(item);
 
             if (!art.isLoaded) continue;
 
@@ -729,6 +777,8 @@ export class Maze {
             const scaledPanelH = panelH * fitScale;
 
             const leftEdge = -groupW * fitScale / 2;
+
+            item.artOffset = leftEdge + artW / 2;
 
             push();
 
@@ -765,9 +815,13 @@ export class Maze {
             translate(
                 leftEdge + artW + scaledGap + scaledPanelW / 2,
                 0,
-                0.5
+                BOARD_DEPTH / 2 - 1
             );
 
+            fill(...PANEL_COLOR);
+            box(scaledPanelW, scaledPanelH, BOARD_DEPTH);
+
+            translate(0, 0, BOARD_DEPTH / 2 + 0.5);
             texture(art.codePanel);
             plane(scaledPanelW, scaledPanelH);
 

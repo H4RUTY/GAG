@@ -288,7 +288,7 @@ function draw() {
     noStroke();
 
     // 室内の弱い環境光
-    ambientLight(90);
+    ambientLight(70);
     // 天井の上から斜め下へ向かう平行光(y の正の向きが下)
     directionalLight(255, 255, 255, -0.3, 1, -0.5);
 
@@ -309,7 +309,8 @@ function draw() {
 
     updateArt();
 
-    maze.draw(player.topProgress);
+    // 対象の絵を渡して、スポットライトで照らす
+    maze.draw(player.topProgress, getTargetArtwork());
 
     updateSourceButtons();
 

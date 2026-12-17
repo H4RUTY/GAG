@@ -3,6 +3,7 @@ const MAX_W = 320;        // largest artwork, in world units
 const MAX_H = 220;
 const PAPER = 250;
 const INK = [30, 30, 30];
+export const PANEL_COLOR = [14, 26, 64];  // 説明文パネルの濃紺
 
 // Yield every N rows to balance responsiveness and generator overhead.
 const YIELD_EVERY_ROWS = 4;
@@ -518,19 +519,19 @@ function makeCodePanel(source, title) {
 
     const pg = createGraphics(panelWidth, panelHeight);
     pg.pixelDensity(1);
-    pg.background(247, 246, 242);
+    pg.background(...PANEL_COLOR);
     pg.noStroke();
-    pg.fill(25);
+    pg.fill(255);
     pg.textFont('monospace');
     pg.textSize(18);
     pg.text(title, padX, 34);
-    pg.fill(110);
+    pg.fill(170, 185, 220);
     pg.textSize(11);
     pg.text(`SOURCE (${charCount} CHARS)`, padX, 53);
-    pg.stroke(190);
+    pg.stroke(90, 110, 165);
     pg.line(padX, headerBottomY, panelWidth - padX, headerBottomY);
     pg.noStroke();
-    pg.fill(35);
+    pg.fill(255);
     pg.textSize(codeFontSize);
 
     for (let i = 0; i < lines.length; i++) {
