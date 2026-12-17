@@ -519,7 +519,7 @@ function makeStandaloneHTML(config, title) {
         <title>Generative Art</title>
         <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
-        <body style="background-color: #6F7680; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
+        <body style="background-color: #3E4147; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
         <script>
         (() => {
         const CONFIG = ${serialized};
