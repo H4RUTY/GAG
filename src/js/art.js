@@ -511,64 +511,229 @@ function makePseudoCode(config) {
 
 function makeStandaloneHTML(config, title) {
     const serialized = JSON.stringify(config);
+
     const html = `<!DOCTYPE html>
         <html lang="en">
         <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Generative Art</title>
-        <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Generative Art</title>
+            <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
         </head>
-        <body style="background-color: #3E4147; color: #fff; width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; font-weight: 300;">
+        <body style="
+            background-color: #3E4147;
+            color: #fff;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: monospace;
+            font-weight: 300;
+        ">
         <script>
         (() => {
-        const CONFIG = ${serialized};
-        const LONG_SIDE = ${HQ_LONG_SIDE};
-        const DENSITY = ${HQ_DENSITY};
-        function setup() {
-            const scaleUp = LONG_SIDE / Math.max(CONFIG.w, CONFIG.h);
-            const cnv = createCanvas(Math.round(CONFIG.w * scaleUp), Math.round(CONFIG.h * scaleUp));
-            pixelDensity(1);
-            cnv.elt.style.width = 'min(90vw, ' + (80 * width / height) + 'vh)';
-            cnv.elt.style.height = 'auto';
-            background(255);
-            noLoop();
-        }
-        function draw() {
-            const { x1, y1, x2, y2, n, jitterStd, ink, alpha, weight } = CONFIG;
-            const step = CONFIG.step / DENSITY;
-            const pad = Math.min(width, height) * 0.04;
-            const scaleX = (width - pad * 2) / (x2 - x1);
-            const scaleY = (height - pad * 2) / (y2 - y1);
-            const dot = 0.886 * weight * (width / CONFIG.w) / DENSITY;
-            drawingContext.fillStyle = 'rgba(' + ink.join(',') + ',' + (alpha / 255) + ')';
-            for (let y = y1; y <= y2; y += step) {
-                for (let x = x1; x <= x2; x += step) {
-                    let v = { x, y };
-                    for (let k = 0; k < n; k++) {
-                        v = evalPattern(v, CONFIG.pattern);
-                        if (CONFIG.useModulo) v = applyModulo(v);
-                        v = clampVec(v);
-                        const xx = pad + (v.x + randomGaussian() * jitterStd - x1) * scaleX;
-                        const yy = pad + (v.y + randomGaussian() * jitterStd - y1) * scaleY;
-                        drawingContext.fillRect(xx - dot / 2, yy - dot / 2, dot, dot);
+            const CONFIG = ${serialized};
+            const LONG_SIDE = ${HQ_LONG_SIDE};
+            const DENSITY = ${HQ_DENSITY};
+            function setup() {
+                const scaleUp = LONG_SIDE / Math.max(CONFIG.w, CONFIG.h);
+                const cnv = createCanvas(
+                    Math.round(CONFIG.w * scaleUp),
+                    Math.round(CONFIG.h * scaleUp)
+                );
+                pixelDensity(1);
+                cnv.elt.style.width =
+                    'min(90vw, ' + (80 * width / height) + 'vh)';
+                cnv.elt.style.height = 'auto';
+                background(255);
+                noLoop();
+            }
+            function draw() {
+                const {
+                    x1, y1, x2, y2,
+                    n, jitterStd, ink, alpha, weight
+                } = CONFIG;
+                const step = CONFIG.step / DENSITY;
+                const pad = Math.min(width, height) * 0.04;
+                const scaleX = (width - pad * 2) / (x2 - x1);
+                const scaleY = (height - pad * 2) / (y2 - y1);
+                const dot = 0.886 * weight * (width / CONFIG.w) / DENSITY;
+                drawingContext.fillStyle =
+                    'rgba(' + ink.join(',') + ',' + (alpha / 255) + ')';
+                for (let y = y1; y <= y2; y += step) {
+                    for (let x = x1; x <= x2; x += step) {
+                        let v = { x, y };
+                        for (let k = 0; k < n; k++) {
+                            v = evalPattern(v, CONFIG.pattern);
+                            if (CONFIG.useModulo) {
+                                v = applyModulo(v);
+                            }
+                            v = clampVec(v);
+                            const xx =
+                                pad + (v.x + randomGaussian() * jitterStd - x1) * scaleX;
+                            const yy =
+                                pad + (v.y + randomGaussian() * jitterStd - y1) * scaleY;
+                            drawingContext.fillRect(
+                                xx - dot / 2,
+                                yy - dot / 2,
+                                dot,
+                                dot
+                            );
+                        }
                     }
                 }
             }
-        }
-        function evalPattern(v, node) { if (node.type === 'atomic') return atomic(v, node); if (node.type === 'binary') return clampVec(binary(node.op, evalPattern(v, node.left), evalPattern(v, node.right))); if (node.type === 'compose') return clampVec(evalPattern(clampVec(evalPattern(v, node.inner)), node.outer)); if (node.type === 'power') { let result = v; for (let i = 0; i < node.count; i++) result = clampVec(evalPattern(result, node.base)); return result; } return v; }
-        function atomic(v, p) { const a = p.amount; if (p.kind === 'sinusoidal') return { x: a * Math.sin(v.x), y: a * Math.sin(v.y) }; if (p.kind === 'hyperbolic') { const r = Math.hypot(v.x, v.y) + 1e-10; const t = Math.atan2(v.x, v.y); return { x: a * Math.sin(t) / r, y: a * Math.cos(t) * r }; } if (p.kind === 'pdj') { const q = p.params; return { x: a * (Math.sin(q.a * v.y) - Math.cos(q.b * v.x)), y: a * (Math.sin(q.c * v.x) - Math.cos(q.d * v.y)) }; } if (p.kind === 'sech') { const sx = Math.max(-20, Math.min(20, v.x)); const sy = Math.max(-20, Math.min(20, v.y)); let d = Math.cos(2 * sy) + Math.cosh(2 * sx); if (!Number.isFinite(d) || Math.abs(d) < 1e-6) d = 1e-6; const f = a * 2 / d; return { x: f * Math.cos(sy) * Math.cosh(sx), y: -f * Math.sin(sy) * Math.sinh(sx) }; } const r = a * Math.sqrt(Math.hypot(v.x, v.y)); const theta = 0.5 * Math.atan2(v.x, v.y) + (p.phase || 0) + Math.floor(Math.random() * 2) * Math.PI; return { x: r * Math.cos(theta), y: r * Math.sin(theta) }; }
-        function binary(op, a, b) { if (op === '+') return { x: a.x + b.x, y: a.y + b.y }; if (op === '-') return { x: a.x - b.x, y: a.y - b.y }; if (op === '*') return { x: a.x * b.x, y: a.y * b.y }; const eps = 1e-3; return { x: a.x / (Math.abs(b.x) < eps ? (b.x < 0 ? -eps : eps) : b.x), y: a.y / (Math.abs(b.y) < eps ? (b.y < 0 ? -eps : eps) : b.y) }; }
-        function clampVec(v, limit = 8) { if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return { x: 0, y: 0 }; const m = Math.hypot(v.x, v.y); return m > limit ? { x: v.x * limit / m, y: v.y * limit / m } : v; }
-        function applyModulo(v) { const sx = CONFIG.x2 - CONFIG.x1; const sy = CONFIG.y2 - CONFIG.y1; let x = (v.x - CONFIG.x1) % sx; let y = (v.y - CONFIG.y1) % sy; if (x < 0) x += sx; if (y < 0) y += sy; return { x: x + CONFIG.x1, y: y + CONFIG.y1 }; }
-        window.setup = setup;
-        window.draw = draw;
+            function evalPattern(v, node) {
+                if (node.type === 'atomic') {
+                    return atomic(v, node);
+                }
+                if (node.type === 'binary') {
+                    return clampVec(
+                        binary(
+                            node.op,
+                            evalPattern(v, node.left),
+                            evalPattern(v, node.right)
+                        )
+                    );
+                }
+                if (node.type === 'compose') {
+                    return clampVec(
+                        evalPattern(
+                            clampVec(evalPattern(v, node.inner)),
+                            node.outer
+                        )
+                    );
+                }
+                if (node.type === 'power') {
+                    let result = v;
+                    for (let i = 0; i < node.count; i++) {
+                        result = clampVec(
+                            evalPattern(result, node.base)
+                        );
+                    }
+                    return result;
+                }
+                return v;
+            }
+            function atomic(v, p) {
+                const a = p.amount;
+                if (p.kind === 'sinusoidal') {
+                    return {
+                        x: a * Math.sin(v.x),
+                        y: a * Math.sin(v.y)
+                    };
+                }
+                if (p.kind === 'hyperbolic') {
+                    const r = Math.hypot(v.x, v.y) + 1e-10;
+                    const t = Math.atan2(v.x, v.y);
+                    return {
+                        x: a * Math.sin(t) / r,
+                        y: a * Math.cos(t) * r
+                    };
+                }
+                if (p.kind === 'pdj') {
+                    const q = p.params;
+                    return {
+                        x: a * (
+                            Math.sin(q.a * v.y) -
+                            Math.cos(q.b * v.x)
+                        ),
+                        y: a * (
+                            Math.sin(q.c * v.x) -
+                            Math.cos(q.d * v.y)
+                        )
+                    };
+                }
+                if (p.kind === 'sech') {
+                    const sx = Math.max(-20, Math.min(20, v.x));
+                    const sy = Math.max(-20, Math.min(20, v.y));
+                    let d = Math.cos(2 * sy) + Math.cosh(2 * sx);
+                    if (!Number.isFinite(d) || Math.abs(d) < 1e-6) {
+                        d = 1e-6;
+                    }
+                    const f = a * 2 / d;
+                    return {
+                        x: f * Math.cos(sy) * Math.cosh(sx),
+                        y: -f * Math.sin(sy) * Math.sinh(sx)
+                    };
+                }
+                const r = a * Math.sqrt(Math.hypot(v.x, v.y));
+                const theta =
+                    0.5 * Math.atan2(v.x, v.y) +
+                    (p.phase || 0) +
+                    Math.floor(Math.random() * 2) * Math.PI;
+                return {
+                    x: r * Math.cos(theta),
+                    y: r * Math.sin(theta)
+                };
+            }
+            function binary(op, a, b) {
+                if (op === '+') {
+                    return {
+                        x: a.x + b.x,
+                        y: a.y + b.y
+                    };
+                }
+                if (op === '-') {
+                    return {
+                        x: a.x - b.x,
+                        y: a.y - b.y
+                    };
+                }
+                if (op === '*') {
+                    return {
+                        x: a.x * b.x,
+                        y: a.y * b.y
+                    };
+                }
+                const eps = 1e-3;
+                return {
+                    x: a.x / (
+                        Math.abs(b.x) < eps
+                            ? (b.x < 0 ? -eps : eps)
+                            : b.x
+                    ),
+                    y: a.y / (
+                        Math.abs(b.y) < eps
+                            ? (b.y < 0 ? -eps : eps)
+                            : b.y
+                    )
+                };
+            }
+            function clampVec(v, limit = 8) {
+                if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
+                    return { x: 0, y: 0 };
+                }
+                const m = Math.hypot(v.x, v.y);
+                return m > limit
+                    ? {
+                        x: v.x * limit / m,
+                        y: v.y * limit / m
+                    }
+                    : v;
+            }
+            function applyModulo(v) {
+                const sx = CONFIG.x2 - CONFIG.x1;
+                const sy = CONFIG.y2 - CONFIG.y1;
+                let x = (v.x - CONFIG.x1) % sx;
+                let y = (v.y - CONFIG.y1) % sy;
+                if (x < 0) x += sx;
+                if (y < 0) y += sy;
+                return {
+                    x: x + CONFIG.x1,
+                    y: y + CONFIG.y1
+                };
+            }
+            window.setup = setup;
+            window.draw = draw;
         })();
         </script>
         </body>
         </html>`;
 
-    // 1行に圧縮せず、先頭の共通インデントだけを整えて返す
+    // 先頭の共通インデントを整えて返す
     return html.replace(/^ {8}/gm, '').trim();
 }
 
