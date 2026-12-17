@@ -397,6 +397,108 @@ function makeTitle(number, config) {
     return `コンポジション No.${number} ― ${translateSpec(config.pattern)}${suffix}`;
 }
 
+// ---------- pseudocode for explanation panel ----------
+
+const PSEUDO_FUNCS = {
+    sinusoidal: [
+        'sinusoidal(v):',
+        '  (a*sin(x), a*sin(y))',
+    ],
+    hyperbolic: [
+        'hyperbolic(v):',
+        '  r = hypot(x, y)',
+        '  t = atan2(x, y)',
+        '  (a*sin(t)/r, a*cos(t)*r)',
+    ],
+    pdj: [
+        'pdj(v):',
+        '  (a*(sin(p1*y) - cos(p2*x)),',
+        '   a*(sin(p3*x) - cos(p4*y)))',
+    ],
+    julia: [
+        'julia(v):',
+        '  r = a*sqrt(hypot(x, y))',
+        '  t = atan2(x, y)/2 + phase',
+        '      + pi*rand(0, 1)',
+        '  (r*cos(t), r*sin(t))',
+    ],
+    sech: [
+        'sech(v):',
+        '  d = cos(2*y) + cosh(2*x)',
+        '  f = 2*a / d',
+        '  (f*cos(y)*cosh(x),',
+        '   -f*sin(y)*sinh(x))',
+    ],
+};
+
+function collectUsedKinds(spec, used = new Set()) {
+    switch (spec.type) {
+        case 'binary':
+            collectUsedKinds(spec.left, used);
+            collectUsedKinds(spec.right, used);
+            break;
+        case 'compose':
+            collectUsedKinds(spec.outer, used);
+            collectUsedKinds(spec.inner, used);
+            break;
+        case 'power':
+            collectUsedKinds(spec.base, used);
+            break;
+        default:
+            used.add(spec.kind);
+            break;
+    }
+    return used;
+}
+
+function formatExpr(spec, inMulDiv = false) {
+    switch (spec.type) {
+        case 'binary': {
+            const needParen = inMulDiv && (spec.op === '+' || spec.op === '-');
+            const isMulDiv = spec.op === '*' || spec.op === '/';
+            const left = formatExpr(spec.left, isMulDiv);
+            const right = formatExpr(spec.right, isMulDiv);
+            const expr = `${left} ${spec.op} ${right}`;
+            return needParen ? `(${expr})` : expr;
+        }
+        case 'compose':
+            return `${formatExpr(spec.outer)}(${formatExpr(spec.inner)})`;
+        case 'power':
+            return `${formatExpr(spec.base)}^${spec.count}`;
+        default:
+            return spec.kind;
+    }
+}
+
+function makePseudoCode(config) {
+    const lines = [
+        `for i in 1..${config.n}:`,
+        `  v = ${formatExpr(config.pattern)}`,
+    ];
+
+    if (config.useModulo) {
+        lines.push('  v = modulo(v)');
+    }
+
+    lines.push('  plot(v)');
+    lines.push('');
+
+    const used = collectUsedKinds(config.pattern);
+
+    for (const kind of used) {
+        if (PSEUDO_FUNCS[kind]) {
+            lines.push(...PSEUDO_FUNCS[kind]);
+        }
+    }
+
+    if (config.useModulo) {
+        lines.push('modulo(v):');
+        lines.push('  wrap v into [x1..x2, y1..y2]');
+    }
+
+    return lines;
+}
+
 // ---------- standalone HTML source ----------
 
 // コピーされる HTML の画質設定(ゲーム内の描画には影響しない)
@@ -493,27 +595,42 @@ function wrapByColumns(text, columns) {
 
 const measureContext = document.createElement('canvas').getContext('2d');
 
-function makeCodePanel(source, title) {
-    const charCount = source.length;
-    // Adjust font size and panel dimensions based on character count.
-    const lengthRatio = Math.min(1, Math.max(0, (charCount - 1200) / 3600));
-    const codeFontSize = Number((12.5 - lengthRatio * 1.5).toFixed(1));
-    const codeLeading = Number((codeFontSize * 1.32).toFixed(1));
+function makeCodePanel(pseudoLines, title) {
+    const panelWidth = 380;
     const padX = 24;
-    const headerBottomY = 64;
-    const codeTopY = 78;
-    const bottomMargin = 24;
-
-    const panelWidth = Math.round(740 + lengthRatio * 340);
     const innerWidth = panelWidth - padX * 2;
 
-    // 等幅フォントなので、1文字の幅を1回測るだけで折り返せる
+    const titleFontSize = 16;
+    const titleLeading = 22;
+    const subtitleTopGap = 18;
+    const headerGap = 14;
+    const codeFontSize = 14;
+    const codeLeading = 21;
+    const bottomMargin = 24;
+
+    measureContext.font = `${titleFontSize}px monospace`;
+    const titleColumns = Math.max(10, Math.floor(innerWidth / measureContext.measureText('M').width));
+    const titleLines = wrapByColumns(title, titleColumns);
+
+    const titleTopY = 30;
+    const subtitleY = titleTopY + (titleLines.length - 1) * titleLeading + subtitleTopGap;
+    const headerBottomY = subtitleY + 10;
+    const codeTopY = headerBottomY + headerGap + codeFontSize * 0.5;
+
     measureContext.font = `${codeFontSize}px monospace`;
-    const columns = Math.floor(innerWidth / measureContext.measureText('M').width);
-    const lines = wrapByColumns(source, columns);
+    const codeColumns = Math.max(16, Math.floor(innerWidth / measureContext.measureText('M').width));
+    const lines = [];
+
+    for (const rawLine of pseudoLines) {
+        if (rawLine === '') {
+            lines.push('');
+        } else {
+            lines.push(...wrapByColumns(rawLine, codeColumns));
+        }
+    }
 
     const panelHeight = Math.max(
-        520,
+        320,
         Math.ceil(codeTopY + lines.length * codeLeading + bottomMargin)
     );
 
@@ -523,11 +640,15 @@ function makeCodePanel(source, title) {
     pg.noStroke();
     pg.fill(255);
     pg.textFont('monospace');
-    pg.textSize(18);
-    pg.text(title, padX, 34);
+    pg.textSize(titleFontSize);
+
+    for (let i = 0; i < titleLines.length; i++) {
+        pg.text(titleLines[i], padX, titleTopY + i * titleLeading);
+    }
+
     pg.fill(170, 185, 220);
     pg.textSize(11);
-    pg.text(`SOURCE (${charCount} CHARS)`, padX, 53);
+    pg.text('PSEUDOCODE', padX, subtitleY);
     pg.stroke(90, 110, 165);
     pg.line(padX, headerBottomY, panelWidth - padX, headerBottomY);
     pg.noStroke();
@@ -630,6 +751,7 @@ export class Artwork {
         artworkCount += 1;
         this.title = makeTitle(artworkCount, this.params.config);
         this.htmlSource = makeStandaloneHTML(this.params.config, this.title);
+        this.pseudoLines = makePseudoCode(this.params.config);
 
         // 画像は近づいたときに load() で作る
         this.pg = null;
@@ -646,12 +768,10 @@ export class Artwork {
     load() {
         if (this.isLoaded) return;
 
-        this.codePanel = makeCodePanel(this.htmlSource, this.title);
+        this.codePanel = makeCodePanel(this.pseudoLines, this.title);
 
-        // Scale panel dimensions in world units based on character count & aspect ratio.
-        const lenFactor = Math.min(1.45, Math.max(0.75, this.htmlSource.length / 2600));
         const panelAspect = this.codePanel.width / this.codePanel.height;
-        const basePanelH = this.h * 0.78 * lenFactor;
+        const basePanelH = this.h * 0.78;
         this.panelH = basePanelH;
         this.panelW = basePanelH * panelAspect;
 

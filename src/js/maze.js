@@ -2,7 +2,7 @@ import { Artwork, PANEL_COLOR } from './art.js';
 
 export const CELL_SIZE = 500;
 
-const WALL_HEIGHT = 300;
+const WALL_HEIGHT = 400;
 const WALL_THICKNESS = 20;
 const RADIUS = 2;
 const STEPS_PER_FRAME = 50;
@@ -17,10 +17,9 @@ const DRAW_RADIUS = 4;       // 床と壁を描く範囲
 const ART_LOAD_RADIUS = 2;   // 絵を作って表示する範囲
 const ART_KEEP_RADIUS = 3;   // これより遠い絵の画像は破棄する
 
-// 天井の格子
-const BEAM_WIDTH = 10;       // 格子1本の幅
-const BEAM_HEIGHT = 50;      // 格子1本の高さ
-const BEAM_PITCH = CELL_SIZE / 2;  // 格子の間隔
+// 天井の段差(壁から内側の帯状部分を低くする)
+const CEILING_DROP = 50;        // 通常部分より低くする量
+const CEILING_DROP_WIDTH = 100;  // 壁面からの帯の幅
 
 // 色と額装
 const SURFACE_SHADE = 60;    // 壁・天井の色(0〜255)
@@ -29,9 +28,10 @@ const BOARD_DEPTH = 5;       // 絵と説明文の板の厚み
 const BOARD_MARGIN = 6;      // 板が絵からはみ出す幅
 
 // 対象の絵を照らすスポットライト
-const SPOT_COLOR = [160, 152, 138];  // 強くしすぎると絵の薄い線が白飛びする
-const SPOT_ANGLE = Math.PI * 18 / 180;  // 円すいの中心から端までの角度
-const SPOT_CONCENTRATION = 1;           // 大きいほど中心に光が集まる
+const SPOT_COLOR = [160, 170, 182];     // 強くしすぎると絵の薄い線が白飛びする
+const SPOT_OFFSET_FROM_WALL = 10;       // 壁面から垂直に内側へ離す距離
+const SPOT_ANGLE = Math.PI * 20 / 180;  // 角
+const SPOT_CONCENTRATION = 1;         // 小さめにして中心から外へなだらかに減衰
 
 const DIRS = {
     N: { dx: 0, dz: -1, opposite: 'S' },
@@ -466,7 +466,7 @@ export class Maze {
         }
 
         // 天井は鳥視点に切り替わると描かない
-        if (topAmount < 0.05) this.drawCeiling();
+        if (topAmount < 0.05) this.drawCeiling(visible);
 
         this.placedArts = [];
 
@@ -479,7 +479,7 @@ export class Maze {
 
     }
 
-    // 対象の絵の手前の格子(マスの中心)から、絵に向けて照らす
+    // 対象の絵の壁面から垂直に50内側へ移動した場所から、真下をぼわーんと照らす
     applySpotLight(targetArt) {
         const item = this.placedArts.find((p) => p.art === targetArt);
 
@@ -491,26 +491,17 @@ export class Maze {
         const sideX = Math.cos(item.rotY);
         const sideZ = -Math.sin(item.rotY);
 
-        // 壁の中心線から CELL_SIZE / 2 内側、格子の最下面の高さ
-        const distance = CELL_SIZE / 2 - (WALL_THICKNESS / 2 + 1);
-        const position = createVector(
-            item.x + normalX * distance,
-            -WALL_HEIGHT,
-            item.z + normalZ * distance
-        );
-
-        const target = createVector(
-            item.x + sideX * item.artOffset,
-            -ART_CENTER_Y,
-            item.z + sideZ * item.artOffset
-        );
+        // item.x, item.z は壁面から1内側にあるため、残りの距離だけ内側へ移動する
+        const offset = SPOT_OFFSET_FROM_WALL - 1;
+        const posX = item.x + sideX * item.artOffset + normalX * offset;
+        const posZ = item.z + sideZ * item.artOffset + normalZ * offset;
+        // 壁から100内側の低い天井のすぐ下に配置し、真下(+y方向)へ照らす
+        const posY = -WALL_HEIGHT + CEILING_DROP + 1;
 
         spotLight(
             ...SPOT_COLOR,
-            position.x, position.y, position.z,
-            target.x - position.x,
-            target.y - position.y,
-            target.z - position.z,
+            posX, posY, posZ,
+            0, 1, 0,
             SPOT_ANGLE,
             SPOT_CONCENTRATION
         );
@@ -540,31 +531,148 @@ export class Maze {
         endShape();
     }
 
-    // 天井の格子(描画範囲の端から端まで)
-    drawCeiling() {
-        const minX = (this.centerX - DRAW_RADIUS) * CELL_SIZE;
-        const maxX = (this.centerX + DRAW_RADIUS + 1) * CELL_SIZE;
-        const minZ = (this.centerZ - DRAW_RADIUS) * CELL_SIZE;
-        const maxZ = (this.centerZ + DRAW_RADIUS + 1) * CELL_SIZE;
-        const y = -WALL_HEIGHT - BEAM_HEIGHT / 2;
+    // マス内の 3x3 分割領域 (ix, iz) が「壁から100内側の低い天井」に含まれるか判定する
+    isCeilingLowered(cx, cz, ix, iz) {
+        // マス境界をまたぐ隣接判定の正規化
+        if (ix < 0) return this.isCeilingLowered(cx - 1, cz, 2, iz);
+        if (ix > 2) return this.isCeilingLowered(cx + 1, cz, 0, iz);
+        if (iz < 0) return this.isCeilingLowered(cx, cz - 1, ix, 2);
+        if (iz > 2) return this.isCeilingLowered(cx, cz + 1, ix, 0);
+
+        const cell = this.cells.get(keyOf(cx, cz));
+
+        if (!cell) return true;
+
+        const hasWall = (c, dir) => (c ? !c.open[dir] : true);
+
+        if (ix === 0 && hasWall(cell, 'W')) return true;
+        if (ix === 2 && hasWall(cell, 'E')) return true;
+        if (iz === 0 && hasWall(cell, 'N')) return true;
+        if (iz === 2 && hasWall(cell, 'S')) return true;
+
+        // 隅は隣接マスの壁が角に接している場合も下げる(出隅・柱も帯で囲む)
+        const west = this.cells.get(keyOf(cx - 1, cz));
+        const east = this.cells.get(keyOf(cx + 1, cz));
+        const north = this.cells.get(keyOf(cx, cz - 1));
+        const south = this.cells.get(keyOf(cx, cz + 1));
+
+        if (ix === 0 && iz === 0 && (hasWall(west, 'N') || hasWall(north, 'W'))) return true;
+        if (ix === 2 && iz === 0 && (hasWall(east, 'N') || hasWall(north, 'E'))) return true;
+        if (ix === 0 && iz === 2 && (hasWall(west, 'S') || hasWall(south, 'W'))) return true;
+        if (ix === 2 && iz === 2 && (hasWall(east, 'S') || hasWall(south, 'E'))) return true;
+
+        return false;
+    }
+
+    // 平面の天井(壁面から100内側の帯状部分を通常より150低くする)
+    drawCeiling(cells) {
+        const yHigh = -WALL_HEIGHT;
+        const yLow = -WALL_HEIGHT + CEILING_DROP;
+        const margin = WALL_THICKNESS / 2 + CEILING_DROP_WIDTH;
 
         fill(SURFACE_SHADE);
 
-        // z 方向に伸びる格子を、x 方向に並べる
-        for (let x = Math.ceil(minX / BEAM_PITCH) * BEAM_PITCH; x <= maxX; x += BEAM_PITCH) {
-            push();
-            translate(x, y, (minZ + maxZ) / 2);
-            box(BEAM_WIDTH, BEAM_HEIGHT, maxZ - minZ);
-            pop();
+        // 水平な天井面(下向き法線)
+        beginShape(TRIANGLES);
+        normal(0, 1, 0);
+
+        for (const cell of cells) {
+            const x0 = cell.x * CELL_SIZE;
+            const z0 = cell.z * CELL_SIZE;
+            const xs = [x0, x0 + margin, x0 + CELL_SIZE - margin, x0 + CELL_SIZE];
+            const zs = [z0, z0 + margin, z0 + CELL_SIZE - margin, z0 + CELL_SIZE];
+
+            for (let iz = 0; iz < 3; iz++) {
+                for (let ix = 0; ix < 3; ix++) {
+                    const y = this.isCeilingLowered(cell.x, cell.z, ix, iz) ? yLow : yHigh;
+                    const ax = xs[ix];
+                    const bx = xs[ix + 1];
+                    const az = zs[iz];
+                    const bz = zs[iz + 1];
+
+                    vertex(ax, y, az);
+                    vertex(bx, y, bz);
+                    vertex(bx, y, az);
+
+                    vertex(ax, y, az);
+                    vertex(ax, y, bz);
+                    vertex(bx, y, bz);
+                }
+            }
         }
 
-        // x 方向に伸びる格子を、z 方向に並べる
-        for (let z = Math.ceil(minZ / BEAM_PITCH) * BEAM_PITCH; z <= maxZ; z += BEAM_PITCH) {
-            push();
-            translate((minX + maxX) / 2, y, z);
-            box(maxX - minX, BEAM_HEIGHT, BEAM_WIDTH);
-            pop();
+        endShape();
+
+        // 低い天井と高い天井の境界に垂直の立ち上がり面を描く
+        beginShape(TRIANGLES);
+
+        for (const cell of cells) {
+            const x0 = cell.x * CELL_SIZE;
+            const z0 = cell.z * CELL_SIZE;
+            const xs = [x0, x0 + margin, x0 + CELL_SIZE - margin, x0 + CELL_SIZE];
+            const zs = [z0, z0 + margin, z0 + CELL_SIZE - margin, z0 + CELL_SIZE];
+
+            for (let iz = 0; iz < 3; iz++) {
+                for (let ix = 0; ix < 3; ix++) {
+                    if (!this.isCeilingLowered(cell.x, cell.z, ix, iz)) continue;
+
+                    const ax = xs[ix];
+                    const bx = xs[ix + 1];
+                    const az = zs[iz];
+                    const bz = zs[iz + 1];
+
+                    // +x 側が高い天井なら東向き面を描く
+                    if (!this.isCeilingLowered(cell.x, cell.z, ix + 1, iz)) {
+                        normal(1, 0, 0);
+                        vertex(bx, yHigh, az);
+                        vertex(bx, yLow, az);
+                        vertex(bx, yLow, bz);
+
+                        vertex(bx, yHigh, az);
+                        vertex(bx, yLow, bz);
+                        vertex(bx, yHigh, bz);
+                    }
+
+                    // -x 側が高い天井なら西向き面を描く
+                    if (!this.isCeilingLowered(cell.x, cell.z, ix - 1, iz)) {
+                        normal(-1, 0, 0);
+                        vertex(ax, yHigh, bz);
+                        vertex(ax, yLow, bz);
+                        vertex(ax, yLow, az);
+
+                        vertex(ax, yHigh, bz);
+                        vertex(ax, yLow, az);
+                        vertex(ax, yHigh, az);
+                    }
+
+                    // +z 側が高い天井なら南向き面を描く
+                    if (!this.isCeilingLowered(cell.x, cell.z, ix, iz + 1)) {
+                        normal(0, 0, 1);
+                        vertex(bx, yHigh, bz);
+                        vertex(bx, yLow, bz);
+                        vertex(ax, yLow, bz);
+
+                        vertex(bx, yHigh, bz);
+                        vertex(ax, yLow, bz);
+                        vertex(ax, yHigh, bz);
+                    }
+
+                    // -z 側が高い天井なら北向き面を描く
+                    if (!this.isCeilingLowered(cell.x, cell.z, ix, iz - 1)) {
+                        normal(0, 0, -1);
+                        vertex(ax, yHigh, az);
+                        vertex(ax, yLow, az);
+                        vertex(bx, yLow, az);
+
+                        vertex(ax, yHigh, az);
+                        vertex(bx, yLow, az);
+                        vertex(bx, yHigh, az);
+                    }
+                }
+            }
         }
+
+        endShape();
     }
 
     drawWalls(cell) {

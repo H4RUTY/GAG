@@ -289,8 +289,6 @@ function draw() {
 
     // 室内の弱い環境光
     ambientLight(70);
-    // 天井の上から斜め下へ向かう平行光(y の正の向きが下)
-    directionalLight(255, 255, 255, -0.3, 1, -0.5);
 
     const colliders = maze.getWallCollidersAround(
         player.x,
