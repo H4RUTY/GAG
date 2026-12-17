@@ -23,18 +23,18 @@ function easeOutQuint(t) {
 
 export class Player {
     constructor() {
-        // Spawn at the center of the 3x3 open room ((0,0)..(2,2)).
+        // 3x3の開放された開始部屋の中央にスポーン
         this.x = CELL_SIZE * 1.5;
         this.z = CELL_SIZE * 1.5;
         this.baseYaw = 0;
-        this.yaw = this.baseYaw;  // 0: looking toward -z
-        this.pitch = 0;           // positive = looking down
+        this.yaw = this.baseYaw;  // 0なら -z方向を向く
+        this.pitch = 0;           // 正の値なら下を向く
         this.keys = new Set();
 
         this.endingActive = false;
         this.endingElapsed = 0;
-        this.topProgress = 0;      // 0 = first person, 1 = bird's-eye view
-        this.pullbackProgress = 0; // 0 = maze fits screen, 1 = pulled back gallery reveal
+        this.topProgress = 0;      // 0 = 一人称, 1 = 鳥瞰図
+        this.pullbackProgress = 0; // 0 = 迷路が画面に収まる位置, 1 = 引いたギャラリー全景
 
         this.spawnSpinElapsed = 0;
         this.spawnSpinActive = true;
@@ -125,17 +125,17 @@ export class Player {
     }
 
     update(dt, colliders = []) {
-        dt = Math.min(dt, 0.1);  // avoid a huge jump after a tab switch
+        dt = Math.min(dt, 0.1);  // タブ切り替え後の時間ジャンプを防ぐ
 
         if (this.endingActive) {
             this.keys.clear();
             this.dragging = false;
             this.endingElapsed += dt;
 
-            // Phase 1: lift into ortho bird's-eye view
+            // フェーズ1: カメラを上に移動し、鳥瞰図へ補間する
             this.topProgress = Math.min(1, this.endingElapsed / ENDING_CONFIG.TOP_DURATION);
 
-            // Phase 2: pull back in -y direction to reveal the framed maze & viewer
+            // フェーズ2: -y方向へ引いて、額縁内の迷路と鑑賞者を見せる
             const pullbackStart = ENDING_CONFIG.TOP_DURATION + ENDING_CONFIG.HOLD_DURATION;
             if (this.endingElapsed > pullbackStart) {
                 const rawP = Math.min(1, (this.endingElapsed - pullbackStart) / ENDING_CONFIG.PULLBACK_DURATION);
@@ -152,7 +152,7 @@ export class Player {
             return;
         }
 
-        // Movement is horizontal only, so pitch is ignored here.
+        // 水平移動のみで、pitchは移動には使用しない。
         const forwardX = Math.sin(this.yaw);
         const forwardZ = -Math.cos(this.yaw);
         const rightX = Math.cos(this.yaw);
@@ -165,7 +165,7 @@ export class Player {
         if (this.keys.has('KeyD')) { moveX += rightX;   moveZ += rightZ; }
         if (this.keys.has('KeyA')) { moveX -= rightX;   moveZ -= rightZ; }
 
-        // Normalize so that diagonal movement is not faster.
+        // 斜め移動でも速くならないよう正規化する。
         const length = Math.hypot(moveX, moveZ);
         if (length > 0) {
             this.x += (moveX / length) * MOVE_SPEED * dt;
@@ -175,12 +175,12 @@ export class Player {
         this.resolveCollisions(colliders);
     }
 
-    // bounds can be null while topProgress is 0.
+    // topProgressが0の間はboundsがnullになることがある。
     applyCamera(bounds) {
         const p = this.topProgress;
-        const t = p * p * (3 - 2 * p);  // smoothstep: slow start, slow end
+        const t = p * p * (3 - 2 * p);  // スムーズステップ: 開始と終了を緩やかにする
 
-        // First-person eye and target.
+        // 一人称視点の視点位置と注視点
         const eyeY = -EYE_HEIGHT;
         const lookX = Math.cos(this.pitch) * Math.sin(this.yaw);
         const lookY = Math.sin(this.pitch);

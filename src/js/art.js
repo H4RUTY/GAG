@@ -274,8 +274,8 @@ function buildPattern() {
     };
 }
 
-// Compute step multiplier so heavier expressions and busy queues
-// still finish quickly with a coarser, bolder plot.
+// 重い式や作品生成待ちが多くても処理を完了しやすいよう、
+// 粗くて太い描画になるステップ倍率を計算する
 function computeLoadScale(patternCost, n, queueLen) {
     const workFactor = (patternCost * n) / 10;
     const queueFactor = Math.max(0, queueLen - 3) * 0.16;
@@ -916,7 +916,7 @@ function* drawFolds(pg, p) {
     }
 }
 
-const queue = [];  // artworks that are still being painted
+const queue = [];  // 描画待ちまたは描画中の作品
 
 export class Artwork {
     constructor() {

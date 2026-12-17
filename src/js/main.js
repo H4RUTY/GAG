@@ -524,7 +524,7 @@ function draw() {
 
     updateArt();
 
-    // 対象の絵を渡して、スポットライトで照らす
+    // 終了演出中ならエンディングを描画し、迷宮には視線の先の作品を渡す
     const bounds = animating ? maze.getBounds() : null;
     if (animating) {
         endingScene.draw(bounds);

@@ -881,7 +881,7 @@ export class Maze {
 
             rotateY(place.rotY);
 
-            // Artwork on the left.
+            // 左側に作品を配置する
             push();
 
             // 原点は壁面から1手前。板の背面を壁に合わせる
@@ -900,7 +900,7 @@ export class Maze {
 
             pop();
 
-            // Source-code panel on the right.
+            // 右側にソースコードパネルを配置する
             push();
 
             translate(
