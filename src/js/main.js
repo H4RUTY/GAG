@@ -538,7 +538,7 @@ function draw() {
 
     updateSourceButtons();
 
-    // 引きのアニメーションが終わったら Re-entry ボタンを表示する
+    // 引きのアニメーションが終わったら Re-enter ボタンを表示する
     if (player.pullbackProgress >= 1) {
         leaveControl.showReentry();
     }

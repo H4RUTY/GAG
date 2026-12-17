@@ -136,12 +136,12 @@ export function initLeaveButton(onLeave) {
     });
 
     return {
-        // Leave と同じ位置のボタンを Re-entry に切り替えて表示する
+        // Leave と同じ位置のボタンを Re-enter に切り替えて表示する
         showReentry() {
             if (isReentry) return;
             isReentry = true;
             btn.title = 'Re-enter the gallery';
-            label.textContent = 'Re-entry (↵)';
+            label.textContent = 'Re-enter (↵)';
             btn.setAttribute('aria-keyshortcuts', 'Enter');
             btn.style.display = 'inline-flex';
         },
