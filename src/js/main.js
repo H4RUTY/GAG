@@ -4,7 +4,7 @@ import { updateArt } from './art.js';
 import { initIntroModal } from './intro.js';
 import { initLeaveButton, EndingScene } from './ending.js';
 
-const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,content_copy,door_open,mouse,search';
+const MATERIAL_ICONS_FONT_URL = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,300..400,0,0&icon_names=check,close,content_copy,door_open,mouse,search';
 
 let player;
 let maze;
@@ -198,7 +198,16 @@ function initDetailView(actions) {
     closeBtn = document.createElement('button');
     closeBtn.id = 'detail-close-btn';
     closeBtn.type = 'button';
-    closeBtn.textContent = 'Close (Esc)';
+
+    const closeIcon = document.createElement('span');
+    closeIcon.className = 'material-symbols-outlined';
+    closeIcon.setAttribute('aria-hidden', 'true');
+    closeIcon.textContent = 'close';
+
+    const closeLabel = document.createElement('span');
+    closeLabel.textContent = 'Close (Esc)';
+
+    closeBtn.append(closeIcon, closeLabel);
     closeBtn.hidden = true;
     closeBtn.addEventListener('click', closeDetailView);
     actions.appendChild(closeBtn);
