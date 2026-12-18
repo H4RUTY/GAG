@@ -1,5 +1,7 @@
 ## GAG - Generative Art Gallery
 
+![ギャグ](GAG.png)
+
 ## ファイル構成
 
 - `src/js/config.js` - プレイヤー、迷路、作品、軌跡、UI、エンディングの調整値
